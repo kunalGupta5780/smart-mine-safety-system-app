@@ -1838,12 +1838,91 @@ h1{margin:0;font-size:28px;letter-spacing:1px}
 </div>
 
 <script>
-// This Vercel project serves the browser demo only; sensor readings are simulated here.
+// Browser Isolation Forest for the clearly labeled simulated demo.
 (() => {
+    const featureKeys = ['co', 'temperature', 'humidity', 'smoke_density', 'air_flow'];
+    const baseline = [];
+    const baselineTarget = 160;
+    const treeCount = 100;
+    const maxSamples = 64;
+    let forest = null;
+    let anomalyThreshold = 0.56;
+
+    function averagePathLength(size) {
+        if (size <= 1) return 0;
+        if (size === 2) return 1;
+        let harmonic = 0;
+        for (let n = 1; n < size; n++) harmonic += 1 / n;
+        return 2 * harmonic - (2 * (size - 1) / size);
+    }
+
+    function buildTree(rows, depth, maxDepth) {
+        if (rows.length <= 1 || depth >= maxDepth) return { size: rows.length };
+        const usable = featureKeys.filter(key => {
+            const values = rows.map(row => row[key]);
+            return Math.max(...values) - Math.min(...values) > 1e-9;
+        });
+        if (!usable.length) return { size: rows.length };
+        const key = usable[Math.floor(Math.random() * usable.length)];
+        const values = rows.map(row => row[key]);
+        const min = Math.min(...values);
+        const split = min + Math.random() * (Math.max(...values) - min);
+        const left = rows.filter(row => row[key] < split);
+        const right = rows.filter(row => row[key] >= split);
+        if (!left.length || !right.length) return { size: rows.length };
+        return {
+            key,
+            split,
+            left: buildTree(left, depth + 1, maxDepth),
+            right: buildTree(right, depth + 1, maxDepth)
+        };
+    }
+
+    function pathLength(row, tree, depth = 0) {
+        if (tree.key === undefined) return depth + averagePathLength(tree.size);
+        return pathLength(row, row[tree.key] < tree.split ? tree.left : tree.right, depth + 1);
+    }
+
+    function scoreRow(row) {
+        const meanPath = forest.reduce((sum, tree) => sum + pathLength(row, tree), 0) / forest.length;
+        return Math.pow(2, -meanPath / averagePathLength(maxSamples));
+    }
+
+    function fitForest() {
+        const sampleSize = Math.min(maxSamples, baseline.length);
+        const maxDepth = Math.ceil(Math.log2(sampleSize));
+        forest = Array.from({ length: treeCount }, () => {
+            const sample = baseline.slice().sort(() => Math.random() - 0.5).slice(0, sampleSize);
+            return buildTree(sample, 0, maxDepth);
+        });
+        const trainingScores = baseline.map(scoreRow).sort((a, b) => a - b);
+        anomalyThreshold = trainingScores[Math.min(trainingScores.length - 1, Math.floor(trainingScores.length * 0.95))] || 0.56;
+    }
+
+    function classify(row) {
+        if (!forest && row.risk === 'SAFE' && baseline.length < baselineTarget) {
+            baseline.push(Object.fromEntries(featureKeys.map(key => [key, Number(row[key])])));
+            if (baseline.length >= baselineTarget) fitForest();
+        }
+        if (!forest) {
+            row.ai_status = 'LEARNING';
+            row.ai_anomaly_score = null;
+            row.ai_message = 'Learning a normal baseline from simulated safe readings (' + baseline.length + '/' + baselineTarget + ').';
+            return row;
+        }
+        const score = scoreRow(row);
+        const unusual = score > anomalyThreshold;
+        row.ai_status = unusual ? 'ANOMALY' : 'NORMAL';
+        row.ai_anomaly_score = Number(score.toFixed(4));
+        row.ai_message = unusual
+            ? 'Isolation Forest found a pattern outside the demo baseline.'
+            : 'Pattern is within the learned demo baseline.';
+        return row;
+    }
+
     function makeDemoReadings() {
         const now = Date.now();
         const sections = ['North-East', 'East', 'South-West', 'West'];
-
         return Object.fromEntries(sections.map((location, index) => {
             const wave = Math.sin(now / 8000 + index * 1.7);
             const alertWindow = index === 2 && Math.floor(now / 1000) % 60 < 12;
@@ -1854,7 +1933,6 @@ h1{margin:0;font-size:28px;letter-spacing:1px}
             const air_flow = Math.max(0.6, Number((3 + wave * 0.2 - (alertWindow ? 1.6 : 0)).toFixed(1)));
             let risk_score = 0;
             const risk_reasons = [];
-
             if (co > 40) { risk_score += 2; risk_reasons.push('High CO Gas'); }
             else if (co > 30) { risk_score += 1; risk_reasons.push('Elevated CO Gas'); }
             if (temperature > 33) { risk_score += 2; risk_reasons.push('High Temperature'); }
@@ -1863,23 +1941,14 @@ h1{margin:0;font-size:28px;letter-spacing:1px}
             else if (smoke_density > 10) { risk_score += 1; risk_reasons.push('Elevated Smoke Density'); }
             if (air_flow < 1.5) { risk_score += 2; risk_reasons.push('Low Air Flow'); }
             else if (air_flow < 2.0) { risk_score += 1; risk_reasons.push('Reduced Air Flow'); }
-
-            const node_id = 'MINE_TUNNEL_0' + (index + 1);
-            return [node_id, {
-                node_id,
-                location: location + ' Sector',
-                co,
-                temperature,
-                humidity,
-                smoke_density,
-                air_flow,
+            const node = {
+                node_id: 'MINE_TUNNEL_0' + (index + 1),
+                location: location + ' Sector', co, temperature, humidity, smoke_density, air_flow,
                 risk: risk_score >= 3 ? 'DANGER' : risk_score >= 1 ? 'WARNING' : 'SAFE',
                 risk_score,
-                risk_reasons: risk_reasons.length ? risk_reasons : ['No abnormal conditions detected'],
-                ai_status: 'LEARNING',
-                ai_anomaly_score: null,
-                ai_message: 'Demo-only simulated readings; no sensor hardware or AI backend is connected.'
-            }];
+                risk_reasons: risk_reasons.length ? risk_reasons : ['No abnormal conditions detected']
+            };
+            return [node.node_id, classify(node)];
         }));
     }
 
@@ -1888,23 +1957,23 @@ h1{margin:0;font-size:28px;letter-spacing:1px}
         const requestUrl = typeof input === 'string' ? input : input.url;
         const url = new URL(requestUrl, window.location.href);
         const method = (init.method || input.method || 'GET').toUpperCase();
-
         if (url.origin === window.location.origin && url.pathname === '/sensor-data' && method === 'GET') {
             return new Response(JSON.stringify(makeDemoReadings()), {
-                status: 200,
-                headers: { 'Content-Type': 'application/json' }
+                status: 200, headers: { 'Content-Type': 'application/json' }
             });
         }
-
         if (url.origin === window.location.origin && url.pathname === '/rover-data' && method === 'POST') {
             return new Response(JSON.stringify({ message: 'Demo telemetry accepted locally' }), {
-                status: 200,
-                headers: { 'Content-Type': 'application/json' }
+                status: 200, headers: { 'Content-Type': 'application/json' }
             });
         }
-
         return realFetch(input, init);
     };
+
+    document.querySelectorAll('.ai-analysis-panel .panel-title .muted, .ai-control-panel .panel-title .muted')
+        .forEach(label => { label.textContent = 'ISOLATION FOREST · DEMO'; });
+    const analysisDetail = document.getElementById('overall-ai-detail');
+    if (analysisDetail) analysisDetail.textContent = 'Learning a baseline from simulated safe sensor readings.';
 })();
 </script>
 <script>
