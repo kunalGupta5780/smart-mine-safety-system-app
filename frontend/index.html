@@ -1,0 +1,3473 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Smart Mine Safety System</title>
+<style>
+:root{
+    --bg:#070b10;
+    --panel:#0e151e;
+    --panel2:#131c26;
+    --border:#22303d;
+    --text:#eaf0f5;
+    --muted:#8d9baa;
+    --green:#31d78e;
+    --yellow:#ffbd3d;
+    --red:#ff5858;
+    --blue:#42b9ff;
+    --shadow:0 12px 30px rgba(0,0,0,.24);
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+.view-hidden{
+    display:none !important;
+}
+
+.wristband-warning-pulse{
+    animation:wristbandWarningPulse 1.2s ease-in-out infinite;
+}
+
+.wristband-danger-pulse{
+    animation:wristbandDangerPulse 0.7s ease-in-out infinite;
+}
+
+@keyframes wristbandWarningPulse{
+    0%,100%{
+        box-shadow:0 0 0 transparent;
+    }
+    50%{
+        box-shadow:0 0 18px var(--yellow);
+    }
+}
+
+@keyframes wristbandDangerPulse{
+    0%,100%{
+        box-shadow:0 0 0 transparent;
+    }
+    50%{
+        box-shadow:0 0 22px var(--red);
+    }
+}
+
+.cr-alert-layout{
+    display:grid;
+    grid-template-columns:minmax(0,1.2fr) minmax(360px,.8fr);
+    gap:16px;
+    align-items:start;
+}
+#cr-priority-alerts{
+    display:grid;
+    grid-template-columns:repeat(3,1fr);
+    gap:12px;
+}
+
+#cr-priority-alerts .alert{
+    margin:0;
+    padding:14px;
+    background:var(--panel2);
+    border:1px solid var(--border);
+    border-radius:12px;
+    min-height:130px;
+}
+
+#cr-priority-alerts .node-open{
+    margin-top:10px;
+}
+
+@media(max-width:900px){
+    #cr-priority-alerts{
+        grid-template-columns:1fr;
+    }
+}
+
+/* =========================================================
+   ROVER OPERATIONS
+   ========================================================= */
+
+.rover-panel{
+    margin-top:14px;
+}
+
+.rover-camera-controls{
+    position:absolute;
+    left:12px;
+    bottom:12px;
+    display:flex;
+    gap:7px;
+    z-index:10;
+}
+
+.rover-camera-button{
+    border:1px solid #3a4b59;
+    background:rgba(8,14,20,.9);
+    color:#dfe8ef;
+    border-radius:8px;
+    padding:8px 10px;
+    cursor:pointer;
+    font-size:10px;
+    font-weight:800;
+    transition:.2s;
+}
+
+.rover-camera-button:hover{
+    border-color:var(--blue);
+    color:var(--blue);
+}
+
+.rover-camera-button.active{
+    border-color:var(--blue);
+    background:rgba(66,185,255,.12);
+    color:var(--blue);
+}
+
+.rover-camera-button.thermal-active{
+    border-color:var(--red);
+    background:rgba(255,88,88,.1);
+    color:var(--red);
+}
+
+.rover-zoom-controls{
+    position:absolute;
+    right:12px;
+    top:50%;
+    transform:translateY(-50%);
+    display:flex;
+    flex-direction:column;
+    gap:6px;
+    z-index:10;
+}
+
+.rover-zoom-button{
+    width:34px;
+    height:34px;
+    border:1px solid #3a4b59;
+    border-radius:8px;
+    background:rgba(8,14,20,.88);
+    color:#eaf0f5;
+    font-size:20px;
+    font-weight:800;
+    cursor:pointer;
+    display:grid;
+    place-items:center;
+    transition:.2s;
+}
+
+.rover-zoom-button:hover{
+    background:#16232e;
+    border-color:var(--blue);
+    color:var(--blue);
+}
+
+.rover-header-meta{
+    display:flex;
+    align-items:center;
+    gap:9px;
+    flex-wrap:wrap;
+}
+
+.rover-status-badge{
+    padding:6px 9px;
+    border-radius:8px;
+    font-size:10px;
+    font-weight:800;
+    border:1px solid rgba(49,215,142,.35);
+    color:var(--green);
+    background:rgba(49,215,142,.08);
+}
+
+.rover-layout{
+    display:grid;
+    grid-template-columns:1.8fr 1fr;
+    gap:14px;
+}
+
+.rover-view{
+    min-height:400px;
+    background:
+        radial-gradient(circle at 50% 45%, rgba(66,185,255,.08), transparent 38%),
+        linear-gradient(145deg,#091119,#060b10);
+    border:1px solid #243341;
+    border-radius:13px;
+    overflow:hidden;
+    position:relative;
+}
+
+.rover-rescue-alert{
+    position:absolute;
+    top:55px;
+    left:50%;
+    transform:translateX(-50%) translateY(-10px);
+    width:min(320px,80%);
+    padding:12px 14px;
+    border-radius:11px;
+    border:1px solid rgba(255,88,88,.55);
+    background:rgba(30,8,12,.94);
+    box-shadow:0 0 25px rgba(255,88,88,.2);
+    opacity:0;
+    pointer-events:none;
+    transition:.3s;
+    z-index:12;
+}
+
+.rover-rescue-alert.visible{
+    opacity:1;
+    transform:translateX(-50%) translateY(0);
+}
+
+.rover-rescue-title{
+    color:var(--red);
+    font-size:11px;
+    font-weight:900;
+}
+
+.rover-rescue-main{
+    margin-top:4px;
+    font-size:16px;
+    font-weight:900;
+    color:#fff;
+}
+
+.rover-rescue-info{
+    margin-top:4px;
+    font-size:10px;
+    color:#c4ced8;
+}
+
+.rover-view-top{
+    position:absolute;
+    top:12px;
+    left:12px;
+    right:12px;
+    display:flex;
+    justify-content:space-between;
+    align-items:center;
+    gap:10px;
+    z-index:3;
+}
+
+.rover-view-title{
+    padding:7px 10px;
+    border-radius:8px;
+    background:rgba(7,11,16,.82);
+    border:1px solid #263846;
+    font-size:10px;
+    font-weight:800;
+    color:#dce7ef;
+}
+
+.rover-view-mode{
+    padding:7px 10px;
+    border-radius:8px;
+    background:rgba(66,185,255,.08);
+    border:1px solid rgba(66,185,255,.28);
+    color:var(--blue);
+    font-size:10px;
+    font-weight:800;
+}
+
+.rover-scene{
+    width:100%;
+    height:100%;
+    min-height:400px;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    position:relative;
+}
+
+/* Temporary 3D placeholder */
+.rover-scene-placeholder{
+    width:90%;
+    height:75%;
+    border:1px dashed #314554;
+    border-radius:12px;
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    justify-content:center;
+    gap:10px;
+    background:
+        linear-gradient(rgba(66,185,255,.025) 1px,transparent 1px),
+        linear-gradient(90deg,rgba(66,185,255,.025) 1px,transparent 1px);
+    background-size:28px 28px;
+}
+
+.rover-scene-placeholder .rover-icon{
+    font-size:58px;
+    filter:drop-shadow(0 0 15px rgba(66,185,255,.25));
+}
+
+.rover-scene-placeholder strong{
+    font-size:14px;
+    letter-spacing:.5px;
+}
+
+.rover-scene-placeholder span{
+    font-size:10px;
+    color:#71808e;
+}
+
+.rover-side{
+    display:grid;
+    grid-template-rows:auto auto 1fr;
+    gap:12px;
+}
+
+.rover-card{
+    background:#101a24;
+    border:1px solid #243341;
+    border-radius:11px;
+    padding:13px;
+}
+
+.rover-card h4{
+    margin:0 0 10px;
+    font-size:11px;
+    color:#60eaa9;
+    letter-spacing:.7px;
+}
+
+.rover-telemetry{
+    display:grid;
+    grid-template-columns:1fr 1fr;
+    gap:8px;
+}
+
+.rover-metric{
+    background:#0c151e;
+    border:1px solid #1d2b37;
+    border-radius:9px;
+    padding:9px;
+}
+
+.rover-metric-label{
+    color:#748392;
+    font-size:9px;
+    letter-spacing:.5px;
+}
+
+.rover-metric-value{
+    margin-top:4px;
+    font-size:12px;
+    font-weight:800;
+}
+
+.rover-metric-value.safe{color:var(--green)}
+.rover-metric-value.warning{color:var(--yellow)}
+.rover-metric-value.danger{color:var(--red)}
+.rover-metric-value.blue{color:var(--blue)}
+
+.rover-mission-grid{
+    display:grid;
+    grid-template-columns:1fr 1fr;
+    gap:8px;
+}
+
+.rover-info-row{
+    display:flex;
+    justify-content:space-between;
+    align-items:center;
+    gap:10px;
+    padding:7px 0;
+    border-bottom:1px solid #1b2731;
+    font-size:10px;
+}
+
+.rover-info-row:last-child{
+    border-bottom:0;
+}
+
+.rover-info-row span{
+    color:#7c8b99;
+}
+
+.rover-info-row strong{
+    color:#e4ebf0;
+}
+
+.rover-controls{
+    display:flex;
+    flex-wrap:wrap;
+    gap:8px;
+}
+
+.rover-button{
+    border:1px solid #3a4b59;
+    background:#0d1720;
+    color:#dfe8ef;
+    border-radius:9px;
+    padding:8px 10px;
+    cursor:pointer;
+    font-size:10px;
+    font-weight:800;
+    transition:.2s;
+}
+
+.rover-button:hover{
+    background:#17232e;
+    border-color:#5a6c7c;
+}
+
+.rover-button.primary{
+    color:var(--green);
+    border-color:rgba(49,215,142,.4);
+    background:rgba(49,215,142,.06);
+}
+
+.rover-button.danger{
+    color:var(--red);
+    border-color:rgba(255,88,88,.4);
+    background:rgba(255,88,88,.06);
+}
+
+.rover-log{
+    max-height:120px;
+    overflow:auto;
+    display:grid;
+    gap:6px;
+}
+
+.rover-log-entry{
+    padding:7px 8px;
+    border-radius:7px;
+    background:#0b141d;
+    border:1px solid #1b2935;
+    font-size:9px;
+    color:#aebbc6;
+}
+
+.rover-log-entry strong{
+    color:#dfe8ef;
+}
+
+.rover-bottom{
+    margin-top:12px;
+    display:grid;
+    grid-template-columns:1fr 1fr 1fr 1fr;
+    gap:10px;
+}
+
+.rover-bottom-box{
+    background:#101a24;
+    border:1px solid #243341;
+    border-radius:10px;
+    padding:10px;
+}
+
+.rover-bottom-label{
+    font-size:9px;
+    color:#748392;
+    letter-spacing:.5px;
+}
+
+.rover-bottom-value{
+    margin-top:4px;
+    font-size:12px;
+    font-weight:800;
+}
+
+@media(max-width:1000px){
+    .rover-layout{
+        grid-template-columns:1fr;
+    }
+
+    .rover-bottom{
+        grid-template-columns:1fr 1fr;
+    }
+}
+
+@media(max-width:700px){
+    .rover-telemetry,
+    .rover-mission-grid,
+    .rover-bottom{
+        grid-template-columns:1fr;
+    }
+
+    .rover-view,
+    .rover-scene{
+        min-height:330px;
+    }
+}
+
+body{
+    margin:0;
+    font-family:Inter,Segoe UI,Arial,sans-serif;
+    background:radial-gradient(circle at top,#101b27 0,#070b10 42%,#05080c 100%);
+    color:var(--text);
+}
+button{font:inherit}
+.container{max-width:1550px;margin:auto;padding:22px}
+header{
+    display:flex;justify-content:space-between;align-items:center;gap:20px;
+    margin-bottom:18px
+}
+.title{display:flex;align-items:center;gap:14px}
+.title-icon{
+    width:48px;height:48px;border-radius:14px;display:grid;place-items:center;
+    background:linear-gradient(145deg,#13212d,#0b131c);border:1px solid #253748;
+    font-size:27px;box-shadow:var(--shadow)
+}
+h1{margin:0;font-size:28px;letter-spacing:1px}
+.subtitle{margin-top:5px;color:var(--muted);font-size:13px}
+.live-wrap{display:flex;align-items:center;gap:12px}
+.live{
+    display:flex;align-items:center;gap:8px;padding:9px 14px;border-radius:11px;
+    border:1px solid #1d6b4c;background:rgba(49,215,142,.08);color:#65efae;
+    font-size:13px;font-weight:700
+}
+.live-dot{width:9px;height:9px;background:var(--green);border-radius:50%;box-shadow:0 0 12px var(--green)}
+.clock{color:#96a3b0;font-size:12px;text-align:right}
+.clock strong{display:block;color:#f0f4f7;font-size:15px;margin-bottom:2px}
+.alarm-button{border:1px solid #40515f;background:#101923;color:#dfe8ef;border-radius:10px;padding:8px 11px;cursor:pointer;font-size:12px;font-weight:800;transition:.2s}
+.alarm-button:hover{background:#17232f;border-color:#5a6c7c}
+.alarm-button.enabled{border-color:rgba(49,215,142,.5);color:var(--green);background:rgba(49,215,142,.08)}
+
+.top-grid{
+    display:grid;grid-template-columns:1.15fr repeat(4,1fr);gap:12px;margin-bottom:15px
+}
+.mine-status,.summary-card,.node,.panel{
+    background:linear-gradient(145deg,rgba(18,28,38,.96),rgba(10,17,24,.96));
+    border:1px solid var(--border);border-radius:15px;box-shadow:var(--shadow)
+}
+.mine-status{padding:17px 19px;display:flex;align-items:center;justify-content:space-between}
+.mine-status h2{margin:0 0 7px;font-size:11px;color:#7f8c99;letter-spacing:.9px}
+.mine-status-text{font-size:26px;font-weight:800}
+.status-safe{color:var(--green)}
+.status-warning{color:var(--yellow)}
+.status-danger{color:var(--red)}
+#detail-analysis .status-safe{
+    color:var(--green) !important;
+}
+
+#detail-analysis .status-warning{
+    color:var(--yellow) !important;
+}
+
+#detail-analysis .status-danger{
+    color:var(--red) !important;
+}
+.status-badge{padding:7px 10px;border-radius:8px;font-size:11px;font-weight:800}
+.status-badge.status-safe{background:rgba(49,215,142,.11)}
+.status-badge.status-warning{background:rgba(255,189,61,.11)}
+.status-badge.status-danger{background:rgba(255,88,88,.11)}
+.summary-card{padding:14px;display:flex;align-items:center;gap:11px}
+.summary-icon{font-size:23px;width:40px;height:40px;display:grid;place-items:center;border-radius:12px;background:#111b26}
+.summary-label{font-size:10px;color:#758291;letter-spacing:.6px}
+.summary-value{font-size:17px;font-weight:800;margin-top:2px}
+
+#nodes{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
+.node{padding:16px;transition:.2s;border-color:#22303d}
+.node:hover{transform:translateY(-2px);border-color:#385064}
+.node.danger-border{border-color:rgba(255,88,88,.35)}
+.node.warning-border{border-color:rgba(255,189,61,.35)}
+.node-header{display:flex;align-items:center;justify-content:space-between;gap:9px}
+.node-title{min-width:0}
+.node-name{font-size:16px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.node-location{margin-top:4px;font-size:11px;color:#8090a1}
+.node-status{font-size:10px;font-weight:800;padding:5px 8px;border-radius:7px;white-space:nowrap}
+.node-status.safe{color:var(--green);background:rgba(49,215,142,.1)}
+.node-status.warning{color:var(--yellow);background:rgba(255,189,61,.1)}
+.node-status.danger{color:var(--red);background:rgba(255,88,88,.1)}
+.node-open{margin-left:auto;border:1px solid #3c4b59;background:#0c141c;color:#dce5ed;border-radius:9px;padding:7px 10px;cursor:pointer}
+.node-open:hover{background:#15202b}
+.sensor{margin-top:14px}
+.sensor-top{display:flex;justify-content:space-between;gap:8px;margin-bottom:6px}
+.sensor-name{color:#9aa8b5;font-size:12px}
+.sensor-value{font-size:12px;font-weight:800}
+.sensor-bar{height:6px;background:#202c37;border-radius:999px;overflow:hidden}
+.sensor-fill{height:100%;border-radius:999px;transition:width .45s ease,background .3s ease}
+.sensor-fill.safe{background:var(--green)}
+.sensor-fill.warning{background:var(--yellow);box-shadow:0 0 8px rgba(255,189,61,.25)}
+.sensor-fill.danger{background:var(--red);box-shadow:0 0 8px rgba(255,88,88,.25)}
+.node-footer{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:14px;padding-top:12px;border-top:1px solid #1c2732}
+.risk-score{font-size:12px;color:#a7b3bf}.risk-score strong{font-size:14px}
+.score-safe{color:var(--green)}.score-warning{color:var(--yellow)}.score-danger{color:var(--red)}
+
+.bottom-grid{
+    display:grid;
+    grid-template-columns:1.8fr 1.2fr 1fr;
+    gap:14px;
+    margin-top:14px;
+}
+
+.panel{padding:16px}
+.panel-title{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px}
+.panel-title h2{margin:0;font-size:15px}
+.panel-title .muted{font-size:11px;color:#71808e}
+.alert-summary{padding:12px;border-radius:11px;border:1px solid rgba(255,88,88,.22);background:linear-gradient(100deg,rgba(255,88,88,.08),rgba(255,189,61,.04));margin-bottom:10px}
+.alert-summary strong{display:block;font-size:13px}.summary-danger{color:var(--red)}.summary-warning{color:var(--yellow)}
+.alert{padding:11px 12px;border-radius:10px;background:#131c25;margin-bottom:8px;border:1px solid #1c2935}
+.alert-line{display:flex;justify-content:space-between;gap:10px;align-items:center}
+.alert strong{font-size:12px}.alert span{font-size:11px;color:#98a6b4}.alert-reasons{margin-top:5px;font-size:11px;color:#c4ced8}
+.system-info{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.info-box{background:#131d27;padding:11px;border-radius:9px;border:1px solid #1c2934}
+.ai-info-box{
+    position:relative;
+}
+
+.ai-info-detail{
+    margin-top:5px;
+    font-size:9px;
+    color:#71808e;
+    line-height:1.4;
+}
+.info-label{font-size:9px;color:#748392;letter-spacing:.6px}.info-value{margin-top:4px;font-weight:800;font-size:12px}
+.footer{margin-top:16px;text-align:center;color:#5f6c78;font-size:11px}
+
+/* Personnel demo panel */
+.personnel-panel{margin-top:14px}
+.personnel-grid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px}
+.personnel-box{background:#101a24;border:1px solid #243341;border-radius:11px;padding:13px}
+.personnel-label{font-size:9px;color:#748392;letter-spacing:.6px}
+.personnel-value{margin-top:5px;font-size:13px;font-weight:800}
+.personnel-select{width:100%;margin-top:7px;padding:9px 10px;border-radius:9px;border:1px solid #314151;background:#0b131b;color:#eaf0f5;outline:none}
+.personnel-status-safe{color:var(--green)}
+.personnel-status-warning{color:var(--yellow)}
+.personnel-status-danger{color:var(--red)}
+.personnel-note{margin-top:9px;font-size:10px;color:#71808e}
+
+/* Details modal */
+.modal-backdrop{
+    position:fixed;inset:0;background:rgba(2,6,10,.82);backdrop-filter:blur(7px);
+    display:none;align-items:center;justify-content:center;padding:20px;z-index:50
+}
+.modal-backdrop.open{display:flex}
+.modal{
+    width:min(1120px,100%);max-height:92vh;overflow:auto;
+    background:linear-gradient(145deg,#101923,#0b121a);border:1px solid #344351;
+    border-radius:17px;box-shadow:0 30px 90px rgba(0,0,0,.55)
+}
+.modal-head{padding:18px 20px;border-bottom:1px solid #263442;display:flex;justify-content:space-between;align-items:center;gap:12px}
+.modal-head h3{margin:0;font-size:21px}.modal-sub{color:#8493a1;font-size:11px;margin-top:4px}
+.close-btn{border:1px solid #3a4855;background:#111a23;color:#fff;border-radius:9px;padding:8px 11px;cursor:pointer}
+.modal-body{padding:18px 20px}
+.details-grid{
+    display:grid;
+    grid-template-columns:1.1fr .9fr .9fr;
+    gap:12px;
+}
+
+.details-grid .detail-card:last-child{
+    grid-column:1 / -1;
+}
+.detail-card{background:#101a24;border:1px solid #243341;border-radius:11px;padding:13px}
+.detail-card h4{margin:0 0 9px;font-size:11px;color:#60eaa9;letter-spacing:.7px}
+.detail-list{display:grid;gap:7px}
+.detail-row{display:flex;justify-content:space-between;gap:10px;font-size:11px;padding-bottom:7px;border-bottom:1px solid #1b2630}.detail-row:last-child{border-bottom:0;padding-bottom:0}
+.detail-row span{color:#8795a4}.detail-row strong{font-size:11px}
+.detail-ai-status{
+    font-weight:800;
+}
+
+.detail-ai-status.safe{
+    color:var(--green);
+}
+
+.detail-ai-status.warning{
+    color:var(--yellow);
+}
+
+.detail-ai-status.danger{
+    color:var(--red);
+}
+
+.detail-ai-status.learning{
+    color:#60a5fa;
+}
+.detail-sensor-value.safe{
+    color:var(--green);
+}
+
+.detail-sensor-value.warning{
+    color:var(--yellow);
+}
+
+.detail-sensor-value.danger{
+    color:var(--red);
+}
+.factor{display:flex;gap:7px;align-items:flex-start;font-size:11px;color:#ccd6df;margin-bottom:7px}.factor-dot{width:7px;height:7px;border-radius:50%;background:var(--yellow);margin-top:4px;flex:0 0 auto}
+.route-card{margin-top:12px}.route-legend{display:flex;gap:16px;flex-wrap:wrap;font-size:10px;color:#9aa7b4;margin-bottom:7px}.legend-primary{color:var(--green)}.legend-secondary{color:var(--blue)}.legend-you{color:#ff6b6b}
+.route-map{height:245px;background:#0b131b;border:1px solid #20303d;border-radius:10px;position:relative;overflow:hidden}
+.route-map svg{width:100%;height:100%}.route-label{position:absolute;font-size:11px;font-weight:700;padding:5px 7px;border-radius:7px;background:#0d1720;border:1px solid #30404f}.exit-a{right:18px;top:38px;color:var(--green)}.exit-b{right:110px;bottom:28px;color:var(--green)}
+.route-note{font-size:10px;color:#71808e;margin-top:7px}
+.lower-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:12px}
+.recommendation{display:flex;gap:8px;margin-bottom:8px;font-size:11px;color:#d0d8df}.recommendation:last-child{margin-bottom:0}
+.modal-footer{display:flex;justify-content:flex-end;padding:0 20px 18px}
+.rescue-panel{
+    margin-top:14px;
+}
+.rescue-layout{
+    display:grid;
+    grid-template-columns:7fr 3fr;
+    gap:14px;
+    margin-top:14px;
+}
+
+.rescue-layout .rescue-panel{
+    margin-top:0;
+}
+
+.ai-control-panel{
+    min-width:0;
+}
+
+.ai-control-status{
+    margin-bottom:12px;
+}
+
+.ai-control-status-value{
+    margin-top:6px;
+    font-size:18px;
+    font-weight:900;
+    color:var(--yellow);
+}
+
+.ai-control-detail{
+    margin-top:4px;
+    color:#71808e;
+    font-size:9px;
+    line-height:1.4;
+}
+
+.ai-control-metrics{
+    display:flex;
+    flex-direction:column;
+    width:100%;
+}
+
+.ai-control-row{
+    display:flex;
+    justify-content:space-between;
+    align-items:center;
+    width:100%;
+    gap:10px;
+    padding:8px 0;
+    border-bottom:1px solid #1b2630;
+    font-size:10px;
+}
+
+.ai-control-row:last-child{
+    border-bottom:0;
+}
+
+.ai-control-row span{
+    color:#8795a4;
+}
+
+.ai-control-row strong{
+    margin-left:auto;
+    text-align:right;
+    font-size:11px;
+}
+
+.rescue-grid{
+    display:grid;
+    grid-template-columns:1.35fr .65fr;
+    gap:16px;
+    align-items:start;
+}
+
+.rescue-subtitle{
+    font-size:10px;
+    color:#7f8c99;
+    letter-spacing:.7px;
+    font-weight:800;
+    margin-bottom:9px;
+}
+
+.rescue-coordination{
+    background:#101a24;
+    border:1px solid #243341;
+    border-radius:12px;
+    padding:14px;
+}
+
+.coord-row{
+    display:flex;
+    justify-content:space-between;
+    align-items:center;
+    gap:12px;
+    padding:10px 0;
+    border-bottom:1px solid #1c2935;
+    font-size:10px;
+}
+
+.coord-row span{
+    color:#748392;
+}
+
+.coord-row strong{
+    font-size:11px;
+    text-align:right;
+}
+
+.coord-action{
+    margin-top:12px;
+    padding:11px;
+    border-radius:10px;
+    background:#0c141c;
+    border:1px solid #20303d;
+}
+
+.coord-action span{
+    display:block;
+    font-size:9px;
+    color:#748392;
+    margin-bottom:5px;
+    letter-spacing:.6px;
+}
+
+.coord-action strong{
+    font-size:11px;
+    color:#dce5ed;
+}
+
+@media(max-width:900px){
+    .rescue-grid{
+        grid-template-columns:1fr;
+    }
+}
+/* Historical trends */
+.trends-modal{
+    width:min(1250px,100%);
+}
+
+.trend-controls{
+    display:flex;
+    justify-content:space-between;
+    align-items:end;
+    gap:14px;
+    margin-bottom:16px;
+    padding:12px;
+    background:#0d161f;
+    border:1px solid #22313f;
+    border-radius:12px;
+}
+
+.trend-controls > div{
+    display:flex;
+    flex-direction:column;
+    gap:6px;
+}
+
+.trend-controls label{
+    font-size:9px;
+    color:#748392;
+    letter-spacing:.7px;
+    font-weight:800;
+}
+
+.trend-select{
+    min-width:190px;
+    padding:9px 11px;
+    border-radius:9px;
+    border:1px solid #314151;
+    background:#0b131b;
+    color:#eaf0f5;
+    outline:none;
+}
+
+.trend-grid{
+    display:grid;
+    grid-template-columns:1fr 1fr;
+    gap:12px;
+}
+
+.trend-card{
+    background:#0d161f;
+    border:1px solid #243341;
+    border-radius:12px;
+    padding:12px;
+}
+
+.trend-card-head{
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    margin-bottom:8px;
+}
+
+.trend-card-head h4{
+    margin:0;
+    font-size:12px;
+}
+
+.trend-card-head span{
+    font-size:10px;
+    color:#71808e;
+}
+
+.trend-card canvas{
+    display:block;
+    width:100%;
+    height:190px;
+    background:#0a1118;
+    border:1px solid #1c2935;
+    border-radius:9px;
+}
+
+.trend-footer{
+    display:flex;
+    justify-content:space-between;
+    margin-top:12px;
+    font-size:10px;
+    color:#71808e;
+}
+
+.trend-footer span:first-child{
+    color:var(--green);
+    font-weight:800;
+}
+
+@media(max-width:700px){
+    .trend-controls{
+        flex-direction:column;
+        align-items:stretch;
+    }
+
+    .trend-select{
+        width:100%;
+        min-width:0;
+    }
+
+    .trend-grid{
+        grid-template-columns:1fr;
+    }
+}
+
+@media(max-width:1100px){
+    .top-grid{grid-template-columns:1fr 1fr 1fr}
+    #nodes{grid-template-columns:1fr 1fr}
+    .bottom-grid{grid-template-columns:1fr 1fr 1fr}
+    .details-grid{grid-template-columns:1fr 1fr}
+}
+@media(max-width:700px){
+    .container{padding:14px}.title{align-items:flex-start}h1{font-size:20px}.subtitle{font-size:11px}
+    header{flex-direction:column;align-items:flex-start}.live-wrap{width:100%;justify-content:space-between}
+    .top-grid{grid-template-columns:1fr 1fr}.mine-status{grid-column:1/-1}
+    #nodes{grid-template-columns:1fr}.system-info,.details-grid,.lower-grid{grid-template-columns:1fr}
+}
+.ai-metrics{
+    display:flex;
+    flex-direction:column;
+    width:100%;
+}
+
+.ai-metric{
+    display:flex;
+    justify-content:space-between;
+    align-items:center;
+    width:100%;
+    padding:8px 0;
+    border-bottom:1px solid #1b2630;
+    font-size:10px;
+}
+
+.ai-metric:last-child{
+    border-bottom:0;
+}
+
+.ai-metric span{
+    color:#8795a4;
+}
+
+.ai-metric strong{
+    font-size:11px;
+    margin-left:auto;
+    text-align:right;
+}
+.status-learning{
+    color:#42b9ff;
+}
+</style>
+</head>
+<body>
+<div class="container">
+<header>
+    <div class="title">
+        <div class="title-icon">⛏️</div>
+        <div><h1>SMART MINE SAFETY SYSTEM</h1><div class="subtitle">AI-Powered Underground Mine Monitoring & Rescue</div></div>
+    </div>
+    <div class="live-wrap">
+        <button id="control-room-button" class="alarm-button" type="button">🖥️ CONTROL ROOM</button>
+        <button id="alarm-button" class="alarm-button" type="button">🔔 ENABLE ALARM</button>
+        <button id="voice-button" class="alarm-button" type="button">🔊 ENABLE VOICE</button>
+        <div id="voice-indicator" class="alarm-button" style="opacity:.65;cursor:default;">🔊 VOICE ALERT INACTIVE</div>
+        <div class="live"><span class="live-dot"></span>LIVE MONITORING</div>
+        <div class="clock"><strong id="clock-time">--:--:--</strong><span id="clock-date">--</span></div>
+    </div>
+</header>
+
+<section class="top-grid">
+    <div class="mine-status">
+        <div><h2>OVERALL MINE STATUS</h2><div id="overall-status" class="mine-status-text status-safe">LOADING...</div></div>
+        <div id="overall-badge" class="status-badge status-safe">CHECKING</div>
+    </div>
+    <div class="summary-card"><div class="summary-icon">🧪</div><div><div class="summary-label">AVG CO</div><div class="summary-value" id="avg-co">-- ppm</div></div></div>
+    <div class="summary-card"><div class="summary-icon">🌡️</div><div><div class="summary-label">AVG TEMP</div><div class="summary-value" id="avg-temp">-- °C</div></div></div>
+    <div class="summary-card"><div class="summary-icon">💧</div><div><div class="summary-label">AVG HUMIDITY</div><div class="summary-value" id="avg-humidity">-- %</div></div></div>
+    <div class="summary-card"><div class="summary-icon">🌫️</div><div><div class="summary-label">AVG SMOKE</div><div class="summary-value" id="avg-smoke">-- %</div></div></div>
+</section>
+
+<div id="nodes"></div>
+
+<section class="bottom-grid">
+    <div class="panel">
+        <div class="panel-title">
+    <h2>⚠️ Risk Alerts</h2>
+    <div style="display:flex;align-items:center;gap:10px;">
+        <span class="muted" id="alert-count">0 active</span>
+        <button class="node-open" id="view-trends-button" type="button">
+            📈 VIEW TRENDS →
+        </button>
+        <button class="node-open" id="view-incidents-button" type="button">
+            🕒 RECENT INCIDENTS →
+        </button>
+    </div>
+</div>
+        <div id="alerts"><div class="alert"><strong>System:</strong> Monitoring mine sensor network...</div></div>
+    </div>
+
+    <div class="panel ai-analysis-panel">
+
+    <div class="panel-title">
+        <h2>🤖 AI PATTERN ANALYSIS</h2>
+        <span class="muted">LIVE</span>
+    </div>
+
+    <div class="ai-status-main">
+        <div class="info-label">MINE-WIDE AI STATUS</div>
+
+        <div
+            id="overall-ai-status"
+            class="ai-status-value status-warning">
+            LEARNING
+        </div>
+
+        <div
+            id="overall-ai-detail"
+            class="ai-status-detail">
+            Building normal-condition baseline...
+        </div>
+    </div>
+
+    <div class="ai-metrics">
+
+        <div class="ai-metric">
+            <span>UNUSUAL TUNNELS</span>
+            <strong id="ai-anomaly-count">0 / 0</strong>
+        </div>
+
+        <div class="ai-metric">
+            <span>AI PATTERN RATE</span>
+            <strong id="ai-anomaly-percent">0%</strong>
+        </div>
+
+        <div class="ai-metric">
+            <span>MOST UNUSUAL</span>
+            <strong id="ai-most-unusual">NONE</strong>
+        </div>
+
+        <div class="ai-metric">
+            <span>ANOMALY SCORE</span>
+            <strong id="ai-most-score">--</strong>
+        </div>
+
+    </div>
+
+</div>
+
+    <div class="panel">
+        <div class="panel-title"><h2>⚙️ System Information</h2><span class="muted">LIVE</span></div>
+        <div class="system-info">
+            <div class="info-box"><div class="info-label">SENSOR NODES</div><div class="info-value" id="node-count">0</div></div>
+            <div class="info-box"><div class="info-label">CONNECTION</div><div class="info-value" style="color:var(--green)">ONLINE</div></div>
+            <div class="info-box"><div class="info-label">UPDATE RATE</div><div class="info-value">1 SECOND</div></div>
+            <div class="info-box"><div class="info-label">DATA SOURCE</div><div class="info-value">SIMULATED SENSORS</div></div>
+           <div class="info-box">
+    <div class="info-label">LAST UPDATED</div>
+    <div class="info-value" id="last-updated">--</div>
+</div>
+
+</div>
+    </div>
+</section>
+<section id="control-room-view" class="view-hidden">
+    <div class="panel">
+        <div class="panel-title">
+            <h2>🖥️ CONTROL ROOM</h2>
+            <span class="muted">Central Monitoring & Response</span>
+        </div>
+
+        <div class="top-grid">
+            <div class="stat-card">
+                <div class="stat-label">Tunnels Monitored</div>
+                <div class="stat-value" id="cr-tunnel-count">0</div>
+            </div>
+
+            <div class="stat-card">
+                <div class="stat-label">Danger Zones</div>
+                <div class="stat-value" id="cr-danger-count">0</div>
+            </div>
+
+            <div class="stat-card">
+                <div class="stat-label">Warning Zones</div>
+                <div class="stat-value" id="cr-warning-count">0</div>
+            </div>
+
+            <div class="stat-card">
+                <div class="stat-label">System Status</div>
+                <div class="stat-value" id="cr-system-status">SAFE</div>
+            </div>
+        </div>
+    </div>
+
+    <div class="panel">
+    <div class="panel-title">
+        <h2>🚨 PRIORITY ALERTS</h2>
+    </div>
+
+    <div id="cr-priority-alerts">
+        <div class="muted">No active priority alerts.</div>
+    </div>
+</div>
+
+    <div class="panel">
+        <div class="panel-title">
+    <h2>⌚ WORKER WRISTBAND SIMULATION</h2>
+
+    <div style="display:flex;align-items:center;gap:10px;">
+        <span class="muted">Prototype only</span>
+
+        <button
+            class="node-open"
+            id="cr-change-worker-button"
+            type="button">
+            👷 CHANGE LOCATION
+        </button>
+    </div>
+</div>
+        <div id="cr-wristband-status">
+            <div class="muted">Waiting for live sensor data...</div>
+        </div>
+    </div>
+
+    <div class="rescue-layout">
+
+    <div class="panel rescue-panel">
+
+        <div class="panel-title">
+            <h2>🛟 RESCUE RESPONSE</h2>
+            <span class="muted">Live emergency coordination</span>
+        </div>
+
+        <div class="rescue-grid">
+
+            <div>
+                <div class="rescue-subtitle">🚨 ACTIVE RESPONSE</div>
+
+                <div id="cr-rescue-response">
+                    <div class="muted">No rescue action required.</div>
+                </div>
+            </div>
+
+            <div class="rescue-coordination">
+
+                <div class="rescue-subtitle">🎯 RESCUE COORDINATION</div>
+
+                <div class="coord-row">
+                    <span>RESPONSE PRIORITY</span>
+                    <strong id="cr-response-priority" class="status-safe">
+                        NORMAL
+                    </strong>
+                </div>
+
+                <div class="coord-row">
+                    <span>AFFECTED TUNNELS</span>
+                    <strong id="cr-affected-tunnels">
+                        NONE
+                    </strong>
+                </div>
+
+                <div class="coord-row">
+                    <span>PERSONNEL STATUS</span>
+                    <strong id="cr-personnel-status">
+                        W07 • Mine Tunnel 01
+                    </strong>
+                </div>
+
+                <div class="coord-action">
+                    <span>RECOMMENDED ACTION</span>
+                    <strong id="cr-recommended-action">
+                        Continue routine monitoring.
+                    </strong>
+                </div>
+
+            </div>
+
+        </div>
+
+    </div>
+
+    <div class="panel ai-control-panel">
+
+        <div class="panel-title">
+            <h2>🤖 AI PATTERN MONITORING</h2>
+            <span class="muted">LIVE</span>
+        </div>
+
+        <div class="ai-control-status">
+            <div class="info-label">MINE-WIDE AI STATUS</div>
+            <div id="cr-ai-status" class="ai-control-status-value">
+                LEARNING
+            </div>
+            <div id="cr-ai-detail" class="ai-control-detail">
+                Building normal-condition baseline...
+            </div>
+        </div>
+
+        <div class="ai-control-metrics">
+
+            <div class="ai-control-row">
+                <span>UNUSUAL TUNNELS</span>
+                <strong id="cr-ai-anomaly-count">0 / 0</strong>
+            </div>
+
+            <div class="ai-control-row">
+                <span>AI PATTERN RATE</span>
+                <strong id="cr-ai-anomaly-percent">0%</strong>
+            </div>
+
+            <div class="ai-control-row">
+                <span>MOST UNUSUAL</span>
+                <strong id="cr-ai-most-unusual">NONE</strong>
+            </div>
+
+            <div class="ai-control-row">
+                <span>ANOMALY SCORE</span>
+                <strong id="cr-ai-most-score">--</strong>
+            </div>
+
+        </div>
+
+    </div>
+
+</div>
+
+</section>
+
+<!-- =====================================================
+     ROVER OPERATIONS
+     ===================================================== -->
+
+<section class="panel rover-panel">
+
+    <div class="panel-title">
+        <h2>🤖 Rover Operations</h2>
+
+        <div class="rover-header-meta">
+            <span class="muted">AUTONOMOUS RESCUE ROVER</span>
+            <span id="rover-status-badge" class="rover-status-badge">
+                ● IDLE
+            </span>
+        </div>
+    </div>
+
+    <!-- Rover top status strip -->
+<div class="rover-bottom" style="margin-bottom:12px;">
+
+    <div class="rover-bottom-box">
+        <div class="rover-bottom-label">
+            ROVER STATE
+        </div>
+
+        <div id="rover-bottom-state"
+             class="rover-bottom-value">
+            IDLE
+        </div>
+    </div>
+
+
+    <div class="rover-bottom-box">
+        <div class="rover-bottom-label">
+            AUTONOMOUS NAVIGATION
+        </div>
+
+        <div id="rover-autonomy"
+             class="rover-bottom-value"
+             style="color:var(--green);">
+            READY
+        </div>
+    </div>
+
+
+    <div class="rover-bottom-box">
+        <div class="rover-bottom-label">
+            CURRENT TARGET
+        </div>
+
+        <div id="rover-target"
+             class="rover-bottom-value">
+            NONE
+        </div>
+    </div>
+
+
+    <div class="rover-bottom-box">
+        <div class="rover-bottom-label">
+            LAST UPDATE
+        </div>
+
+        <div id="rover-last-update"
+             class="rover-bottom-value">
+            --
+        </div>
+    </div>
+
+</div>
+
+    <div class="rover-layout">
+
+        <!-- 3D VIEW -->
+        <div class="rover-view">
+
+            <div class="rover-view-top">
+                <div class="rover-view-title">
+                    POST-COLLAPSE INSPECTION
+                </div>
+
+                <div id="rover-mode-label" class="rover-view-mode">
+                    AUTONOMOUS MODE
+                </div>
+            </div>
+
+            <div id="rover-scene" class="rover-scene">
+
+                <div class="rover-zoom-controls">
+
+    <button
+        id="rover-zoom-in"
+        class="rover-zoom-button"
+        type="button"
+        title="Zoom in">
+        +
+    </button>
+
+    <button
+        id="rover-zoom-out"
+        class="rover-zoom-button"
+        type="button"
+        title="Zoom out">
+        −
+    </button>
+
+</div>
+
+<div class="rover-camera-controls">
+
+    <button
+        id="rover-normal-view"
+        class="rover-camera-button active"
+        type="button">
+        📷 NORMAL VIEW
+    </button>
+
+    <button
+    id="rover-camera-mode"
+    class="rover-camera-button"
+    type="button">
+    🎥 FOLLOW VIEW
+</button>
+
+    <button
+        id="rover-thermal-view"
+        class="rover-camera-button"
+        type="button">
+        🌡️ THERMAL MODE
+    </button>
+
+</div>
+
+            </div>
+
+        </div>
+
+
+        <!-- RIGHT SIDE -->
+        <div class="rover-side">
+
+            <!-- TELEMETRY -->
+            <div class="rover-card">
+
+                <h4>LIVE ROVER TELEMETRY</h4>
+
+                <div class="rover-telemetry">
+
+                    <div class="rover-metric">
+                        <div class="rover-metric-label">
+                            CO GAS
+                        </div>
+
+                        <div id="rover-co"
+                             class="rover-metric-value safe">
+                            -- ppm
+                        </div>
+                    </div>
+
+
+                    <div class="rover-metric">
+                        <div class="rover-metric-label">
+                            TEMPERATURE
+                        </div>
+
+                        <div id="rover-temp"
+                             class="rover-metric-value safe">
+                            -- °C
+                        </div>
+                    </div>
+
+
+                    <div class="rover-metric">
+                        <div class="rover-metric-label">
+                            SMOKE
+                        </div>
+
+                        <div id="rover-smoke"
+                             class="rover-metric-value safe">
+                            -- %
+                        </div>
+                    </div>
+
+
+                    <div class="rover-metric">
+                        <div class="rover-metric-label">
+                            HUMIDITY
+                        </div>
+
+                        <div id="rover-humidity"
+                             class="rover-metric-value safe">
+                            -- %
+                        </div>
+                    </div>
+
+
+                    <div class="rover-metric">
+                        <div class="rover-metric-label">
+                            AIR FLOW
+                        </div>
+
+                        <div id="rover-airflow"
+                             class="rover-metric-value safe">
+                            -- m/s
+                        </div>
+                    </div>
+
+
+                    <div class="rover-metric">
+                        <div class="rover-metric-label">
+                            BATTERY
+                        </div>
+
+                        <div id="rover-battery"
+                             class="rover-metric-value blue">
+                            100 %
+                        </div>
+                    </div>
+
+                </div>
+
+            </div>
+
+
+            <!-- MISSION INFO -->
+            <div class="rover-card">
+
+                <h4>MISSION STATUS</h4>
+
+                <div class="rover-info-row">
+                    <span>Mission</span>
+                    <strong id="rover-mission">
+                        STANDBY
+                    </strong>
+                </div>
+
+                <div class="rover-info-row">
+                    <span>Position</span>
+                    <strong id="rover-position">
+                        BASE
+                    </strong>
+                </div>
+
+                <div class="rover-info-row">
+                    <span>Movement</span>
+                    <strong id="rover-movement">
+                        STOPPED
+                    </strong>
+                </div>
+
+                <div class="rover-info-row">
+                    <span>Obstacle</span>
+                    <strong id="rover-obstacle">
+                        CLEAR
+                    </strong>
+                </div>
+
+            </div>
+
+
+            <!-- CONTROLS + LOG -->
+            <div class="rover-card">
+
+                <h4>ROVER CONTROL</h4>
+
+                <div class="rover-controls">
+
+                    <button id="rover-deploy-button"
+                            class="rover-button primary"
+                            type="button">
+                        🚀 DEPLOY ROVER
+                    </button>
+
+                    <button id="rover-pause-button"
+                            class="rover-button"
+                            type="button">
+                        ⏸ PAUSE
+                    </button>
+
+                    <button id="rover-return-button"
+                            class="rover-button danger"
+                            type="button">
+                        ↩ RETURN TO BASE
+                    </button>
+
+                </div>
+
+
+                <div style="margin-top:12px;margin-bottom:8px;">
+                    <span style="font-size:9px;color:#748392;letter-spacing:.6px;">
+                        ROVER ACTIVITY LOG
+                    </span>
+                </div>
+
+                <div id="rover-log" class="rover-log">
+
+                    <div class="rover-log-entry">
+                        <strong>System:</strong>
+                        Rover awaiting deployment.
+                    </div>
+
+                </div>
+
+            </div>
+
+        </div>
+
+    </div>
+
+
+
+</section>
+
+<section class="panel personnel-panel">
+    <div class="panel-title"><h2>👷 Demo Personnel Tracking</h2><span class="muted">SIMULATED LOCATION</span></div>
+    <div class="personnel-grid">
+        <div class="personnel-box">
+            <div class="personnel-label">PERSON</div>
+            <div class="personnel-value">Person 01</div>
+        </div>
+        <div class="personnel-box">
+            <div class="personnel-label">SELECT CURRENT TUNNEL</div>
+            <select id="personnel-tunnel" class="personnel-select"></select>
+        </div>
+        <div class="personnel-box">
+            <div class="personnel-label">PERSONNEL STATUS</div>
+            <div id="personnel-status" class="personnel-value personnel-status-safe">SAFE</div>
+        </div>
+    </div>
+    <div class="personnel-note">For the SIH prototype, the person's location is simulated from this selector. Choose NO TUNNEL SELECTED for mine-wide danger monitoring. A full system would receive personnel location from real tracking hardware.</div>
+</section>
+
+<div class="footer">Prototype System • Not for real mining operations • For demonstration only</div>
+</div>
+
+<div id="detail-modal" class="modal-backdrop" aria-hidden="true">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+    <div class="modal-head">
+      <div><h3 id="modal-title">Tunnel Details</h3><div id="modal-sub" class="modal-sub">Prototype location view</div></div>
+      <button class="close-btn" id="modal-close">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="details-grid">
+
+  <div class="detail-card">
+    <h4>LIVE SENSOR READINGS</h4>
+    <div id="detail-readings" class="detail-list"></div>
+  </div>
+
+  <div class="detail-card">
+    <h4>RISK ANALYSIS</h4>
+    <div id="detail-analysis" class="detail-list"></div>
+  </div>
+
+  <div class="detail-card">
+    <h4>RISK FACTORS</h4>
+    <div id="detail-factors"></div>
+  </div>
+
+  <div class="detail-card">
+    <h4>🤖 AI PATTERN ANALYSIS</h4>
+
+    <div class="detail-row">
+      <span>AI STATUS</span>
+      <strong id="detail-ai-status">--</strong>
+    </div>
+
+    <div class="detail-row">
+      <span>ANOMALY SCORE</span>
+      <strong id="detail-ai-score">--</strong>
+    </div>
+
+    <div class="detail-row">
+      <span>PATTERN</span>
+      <strong id="detail-ai-message">--</strong>
+    </div>
+  </div>
+
+</div>
+      <div class="detail-card route-card">
+        <h4>ESCAPE ROUTE</h4>
+        <div class="route-legend"><span class="legend-primary">→ Primary escape route</span><span class="legend-secondary">→ Secondary escape route</span><span class="legend-you">● You are here</span><span class="legend-primary">✦ Exit point</span></div>
+        <div class="route-map" id="route-map">
+          <div id="route-map-content"></div>
+        </div>
+        <div class="route-note">Illustrative prototype route only — replace with an actual mine map and verified escape distances for deployment.</div>
+      </div>
+      <div class="lower-grid">
+        <div class="detail-card"><h4>PERSONNEL IN THIS TUNNEL</h4><div id="detail-personnel" class="detail-list"></div></div>
+        <div class="detail-card"><h4>TUNNEL INFORMATION</h4><div id="detail-info" class="detail-list"></div></div>
+        <div class="detail-card"><h4>RECOMMENDATIONS</h4><div id="detail-recommendations"></div></div>
+      </div>
+    </div>
+    <div class="modal-footer"><button class="close-btn" id="modal-close-2">CLOSE</button></div>
+  </div>
+</div>
+
+<div id="incident-modal" class="modal-backdrop" aria-hidden="true">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="incident-modal-title">
+        <div class="modal-head">
+            <div>
+                <h3 id="incident-modal-title">🕒 Recent Incidents</h3>
+                <div class="modal-sub">Recorded safety events</div>
+            </div>
+            <button class="close-btn" id="incident-modal-close">✕</button>
+        </div>
+        <div class="modal-body">
+            <div id="incident-history" style="max-height:60vh;overflow:auto;">
+                <div class="alert"><strong>System:</strong> No incidents recorded yet.</div>
+            </div>
+        </div>
+        <div class="modal-footer">
+            <span class="muted" id="incident-count" style="margin-right:auto;align-self:center;">0 recorded</span>
+            <button class="close-btn" id="incident-modal-close-2">CLOSE</button>
+        </div>
+    </div>
+</div>
+
+<div id="trends-modal" class="modal-backdrop" aria-hidden="true">
+    <div class="modal trends-modal" role="dialog" aria-modal="true" aria-labelledby="trends-modal-title">
+
+        <div class="modal-head">
+            <div>
+                <h3 id="trends-modal-title">📈 Environmental Trends</h3>
+                <div class="modal-sub">
+                    Historical sensor readings from the live monitoring system
+                </div>
+            </div>
+
+            <button class="close-btn" id="trends-modal-close">✕</button>
+        </div>
+
+        <div class="modal-body">
+
+            <div class="trend-controls">
+                <div>
+                    <label for="trend-tunnel">TUNNEL</label>
+                    <select id="trend-tunnel" class="trend-select">
+                        <option value="ALL">MINE AVERAGE</option>
+                    </select>
+                </div>
+
+                <div>
+                    <label for="trend-range">TIME RANGE</label>
+                    <select id="trend-range" class="trend-select">
+                        <option value="60">LAST 1 MINUTE</option>
+                        <option value="300" selected>LAST 5 MINUTES</option>
+                        <option value="900">LAST 15 MINUTES</option>
+                    </select>
+                </div>
+            </div>
+
+            <div class="trend-grid">
+
+                <div class="trend-card">
+                    <div class="trend-card-head">
+                        <h4>🧪 CO Gas</h4>
+                        <span>ppm</span>
+                    </div>
+                    <canvas id="trend-co"></canvas>
+                </div>
+
+                <div class="trend-card">
+                    <div class="trend-card-head">
+                        <h4>🌡️ Temperature</h4>
+                        <span>°C</span>
+                    </div>
+                    <canvas id="trend-temperature"></canvas>
+                </div>
+
+                <div class="trend-card">
+                    <div class="trend-card-head">
+                        <h4>🌫️ Smoke Density</h4>
+                        <span>%</span>
+                    </div>
+                    <canvas id="trend-smoke"></canvas>
+                </div>
+
+                <div class="trend-card">
+                    <div class="trend-card-head">
+                        <h4>💨 Air Flow</h4>
+                        <span>m/s</span>
+                    </div>
+                    <canvas id="trend-airflow"></canvas>
+                </div>
+
+            </div>
+
+            <div class="trend-footer">
+                <span>● LIVE HISTORY</span>
+                <span>Updated every second</span>
+            </div>
+
+        </div>
+
+        <div class="modal-footer">
+            <button class="close-btn" id="trends-modal-close-2">
+                CLOSE
+            </button>
+        </div>
+
+    </div>
+</div>
+
+<div id="worker-location-modal" class="modal-backdrop" aria-hidden="true">
+
+    <div class="modal worker-location-modal"
+         role="dialog"
+         aria-modal="true"
+         aria-labelledby="worker-location-title">
+
+        <div class="modal-head">
+            <div>
+                <h3 id="worker-location-title">
+                    👷 Worker Location
+                </h3>
+
+                <div class="modal-sub">
+                    Simulated personnel location for prototype
+                </div>
+            </div>
+
+            <button
+                class="close-btn"
+                id="worker-location-close">
+                ✕
+            </button>
+        </div>
+
+        <div class="modal-body">
+
+            <div class="detail-card">
+
+                <h4>WORKER</h4>
+
+                <div class="detail-row">
+                    <span>Worker ID</span>
+                    <strong>W07</strong>
+                </div>
+
+                <div class="detail-row">
+                    <span>Current Tunnel</span>
+                    <strong id="worker-current-location">
+                        MINE_TUNNEL_01
+                    </strong>
+                </div>
+
+                <div style="margin-top:14px;">
+
+                    <label
+                        for="cr-personnel-tunnel"
+                        style="display:block;
+                               font-size:9px;
+                               color:#748392;
+                               letter-spacing:.7px;
+                               margin-bottom:6px;">
+                        SELECT TUNNEL
+                    </label>
+
+                    <select
+                        id="cr-personnel-tunnel"
+                        class="personnel-select">
+                    </select>
+
+                </div>
+
+            </div>
+
+        </div>
+
+        <div class="modal-footer">
+            <button
+                class="close-btn"
+                id="worker-location-close-2">
+                DONE
+            </button>
+        </div>
+
+    </div>
+</div>
+
+<script>
+const thresholdState = {
+    co: {warning: 30, danger: 40, higherIsWorse: true},
+    temperature: {warning: 30, danger: 33, higherIsWorse: true},
+    smoke_density: {warning: 10, danger: 20, higherIsWorse: true},
+    air_flow: {warning: 2.0, danger: 1.5, higherIsWorse: false},
+    humidity: null
+};
+
+let latestNodes = {};
+let controlRoomMode = false;
+let lastWristbandRisk = null;
+let lastWristbandTunnel = null;
+let activeModalNode = null;
+let incidentHistory = [];
+let previousRisk = {};
+let alarmEnabled = false;
+let audioContext = null;
+let alarmInterval = null;
+let speechSupported = 'speechSynthesis' in window;
+let voiceEnabled = false;
+let lastVoiceRisk = {};
+let voiceDangerInterval = null;
+let voiceWarningTimeout = null;
+let personnelTunnel = 'MINE_TUNNEL_01';
+let trendHistory = {};
+let trendRange = 300;
+let trendSelectedTunnel = 'ALL';
+
+function toggleAlarm(){
+    try{
+        if(!alarmEnabled){
+            audioContext = audioContext || new (window.AudioContext || window.webkitAudioContext)();
+            if(audioContext.state === 'suspended') audioContext.resume();
+            alarmEnabled = true;
+            updateAlarmState();
+        }else{
+            alarmEnabled = false;
+            stopDangerAlarm();
+        }
+
+        const btn = document.getElementById('alarm-button');
+        btn.classList.toggle('enabled', alarmEnabled);
+        btn.textContent = alarmEnabled ? '🔕 DISABLE ALARM' : '🔔 ENABLE ALARM';
+    }catch(error){
+        console.error('Alarm audio unavailable:', error);
+    }
+}
+
+function playDangerAlarm(){
+    if(!alarmEnabled || !audioContext) return;
+
+    const now = audioContext.currentTime;
+    const gain = audioContext.createGain();
+    const oscillator = audioContext.createOscillator();
+    oscillator.type = 'square';
+    oscillator.frequency.setValueAtTime(880, now);
+    oscillator.frequency.setValueAtTime(660, now + 0.18);
+    oscillator.frequency.setValueAtTime(880, now + 0.36);
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.exponentialRampToValueAtTime(0.12, now + 0.02);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.55);
+    oscillator.connect(gain);
+    gain.connect(audioContext.destination);
+    oscillator.start(now);
+    oscillator.stop(now + 0.56);
+}
+
+function stopDangerAlarm(){
+    if(alarmInterval){
+        clearInterval(alarmInterval);
+        alarmInterval = null;
+    }
+}
+
+function shouldAlarmForCurrentTarget(){
+    const nodes = Object.values(latestNodes);
+    if(personnelTunnel){
+        const selectedNode = latestNodes[personnelTunnel];
+        return !!selectedNode && selectedNode.risk === 'DANGER';
+    }
+    return nodes.some(node => node.risk === 'DANGER');
+}
+
+function updateAlarmState(){
+    stopDangerAlarm();
+
+    if(!alarmEnabled || !shouldAlarmForCurrentTarget()) return;
+
+    playDangerAlarm();
+    alarmInterval = setInterval(() => {
+        if(!alarmEnabled || !shouldAlarmForCurrentTarget()){
+            stopDangerAlarm();
+            return;
+        }
+        playDangerAlarm();
+    }, 900);
+}
+
+
+function updateVoiceIndicator(active){
+    const indicator = document.getElementById('voice-indicator');
+    const button = document.getElementById('voice-button');
+
+    if(indicator){
+        indicator.textContent = active ? '🔊 VOICE ALERT ACTIVE' : '🔊 VOICE ALERT INACTIVE';
+        indicator.style.opacity = active ? '1' : '.65';
+        indicator.style.borderColor = active ? 'rgba(255,88,88,.55)' : '#40515f';
+        indicator.style.color = active ? 'var(--red)' : '#dfe8ef';
+        indicator.style.background = active ? 'rgba(255,88,88,.08)' : '#101923';
+    }
+
+    if(button){
+        button.textContent = voiceEnabled ? '🔇 DISABLE VOICE' : '🔊 ENABLE VOICE';
+        button.classList.toggle('enabled', voiceEnabled);
+    }
+}
+
+function speakVoice(message){
+    if(!speechSupported || !voiceEnabled) return;
+
+    window.speechSynthesis.cancel();
+
+    const utterance = new SpeechSynthesisUtterance(message);
+    utterance.rate = 0.92;
+    utterance.pitch = 1;
+    utterance.volume = 1;
+
+    window.speechSynthesis.speak(utterance);
+}
+
+function stopVoiceAlerts(){
+    if(voiceDangerInterval){
+        clearInterval(voiceDangerInterval);
+        voiceDangerInterval = null;
+    }
+
+    if(voiceWarningTimeout){
+        clearTimeout(voiceWarningTimeout);
+        voiceWarningTimeout = null;
+    }
+
+    if(speechSupported) window.speechSynthesis.cancel();
+
+    updateVoiceIndicator(false);
+}
+
+function getSelectedVoiceNode(){
+    if(!personnelTunnel) return null;
+    return latestNodes[personnelTunnel] || null;
+}
+
+function playDangerVoice(){
+    if(!speechSupported || !voiceEnabled) return;
+    speakVoice('Danger ahead. Evacuate.');
+    updateVoiceIndicator(true);
+}
+
+function playWarningVoice(){
+    if(!speechSupported || !voiceEnabled) return;
+    speakVoice('Warning. Proceed with caution.');
+    updateVoiceIndicator(true);
+
+    if(voiceWarningTimeout) clearTimeout(voiceWarningTimeout);
+
+    voiceWarningTimeout = setTimeout(() => {
+        voiceWarningTimeout = null;
+        if(!voiceDangerInterval) updateVoiceIndicator(false);
+    }, 4500);
+}
+
+function updateVoiceAlerts(){
+    if(!speechSupported) return;
+
+    const targetNode = getSelectedVoiceNode();
+
+    // Voice alerts are targeted to the selected personnel tunnel.
+    if(!voiceEnabled || !targetNode){
+        stopVoiceAlerts();
+        return;
+    }
+
+    if(targetNode.risk === 'DANGER'){
+        if(!voiceDangerInterval){
+            playDangerVoice();
+
+            voiceDangerInterval = setInterval(() => {
+                const currentTarget = getSelectedVoiceNode();
+
+                if(!voiceEnabled || !currentTarget || currentTarget.risk !== 'DANGER'){
+                    stopVoiceAlerts();
+                    return;
+                }
+
+                playDangerVoice();
+            }, 6000);
+        }
+    }else{
+        if(voiceDangerInterval){
+            clearInterval(voiceDangerInterval);
+            voiceDangerInterval = null;
+        }
+
+        if(speechSupported) window.speechSynthesis.cancel();
+
+        if(targetNode.risk === 'WARNING'){
+            // Speak only when this selected tunnel ENTERS WARNING.
+            if(lastVoiceRisk[targetNode.node_id] !== 'WARNING'){
+                playWarningVoice();
+            }
+        }else{
+            updateVoiceIndicator(false);
+        }
+    }
+
+    lastVoiceRisk = {[targetNode.node_id]: targetNode.risk};
+}
+
+function toggleVoice(){
+    if(!speechSupported){
+        console.warn('Browser speech synthesis is not supported.');
+        return;
+    }
+
+    if(voiceEnabled){
+        voiceEnabled = false;
+        stopVoiceAlerts();
+    }else{
+        voiceEnabled = true;
+        updateVoiceIndicator(false);
+
+        // This click also satisfies browsers that require user interaction
+        // before speech playback is allowed.
+        speakVoice('Voice alerts enabled.');
+        updateVoiceAlerts();
+    }
+
+    updateVoiceIndicator(false);
+}
+
+document.getElementById('voice-button').addEventListener('click', toggleVoice);
+document.getElementById('alarm-button').addEventListener('click', toggleAlarm);
+document.getElementById('control-room-button')
+    .addEventListener('click', toggleControlRoom);
+
+function getSensorLevel(key, value){
+    const rule = thresholdState[key];
+    if(!rule) return 'safe';
+    if(rule.higherIsWorse){
+        if(value > rule.danger) return 'danger';
+        if(value > rule.warning) return 'warning';
+    }else{
+        if(value < rule.danger) return 'danger';
+        if(value < rule.warning) return 'warning';
+    }
+    return 'safe';
+}
+
+function getWidth(key, value){
+    if(key==='co') return Math.min((value/50)*100,100);
+    if(key==='temperature') return Math.min((value/40)*100,100);
+    if(key==='humidity') return Math.min(value,100);
+    if(key==='smoke_density') return Math.min((value/30)*100,100);
+    if(key==='air_flow') return Math.min((value/5)*100,100);
+    return 0;
+}
+
+function sensorHtml(label, icon, key, value, suffix){
+    const level = getSensorLevel(key,value);
+    return `<div class="sensor">
+        <div class="sensor-top"><span class="sensor-name">${icon} ${label}</span><span class="sensor-value">${value} ${suffix}</span></div>
+        <div class="sensor-bar"><div class="sensor-fill ${level}" style="width:${getWidth(key,value)}%"></div></div>
+    </div>`;
+}
+
+function riskClass(risk){ return risk.toLowerCase(); }
+function scoreClass(risk){ return risk==='DANGER'?'score-danger':risk==='WARNING'?'score-warning':'score-safe'; }
+function sectionFor(index){ return ['North-East','East','South-West','West'][index] || 'Section'; }
+
+function formatTunnelNumber(nodeId){
+    return nodeId.match(/(\d+)$/)?.[1] || nodeId;
+}
+
+function updatePersonnelUI(){
+    const statusEl = document.getElementById('personnel-status');
+    if(!personnelTunnel){
+        const mineDanger = Object.values(latestNodes).some(n=>n.risk==='DANGER');
+        const mineWarning = Object.values(latestNodes).some(n=>n.risk==='WARNING');
+        statusEl.textContent = mineDanger ? 'MINE-WIDE DANGER' : mineWarning ? 'MINE-WIDE WARNING' : 'MINE-WIDE SAFE';
+        statusEl.className = 'personnel-value ' + (mineDanger ? 'personnel-status-danger' : mineWarning ? 'personnel-status-warning' : 'personnel-status-safe');
+        return;
+    }
+
+    const node = latestNodes[personnelTunnel];
+    if(!node){
+        statusEl.textContent='WAITING';
+        statusEl.className='personnel-value';
+        return;
+    }
+    statusEl.textContent = node.risk === 'DANGER' ? 'AT RISK' : node.risk === 'WARNING' ? 'CAUTION' : 'SAFE';
+    statusEl.className = 'personnel-value ' + (node.risk==='DANGER' ? 'personnel-status-danger' : node.risk==='WARNING' ? 'personnel-status-warning' : 'personnel-status-safe');
+}
+
+function populatePersonnelSelector(sortedNodes){
+    const select = document.getElementById('personnel-tunnel');
+    if(!select) return;
+    const previous = personnelTunnel;
+    select.innerHTML = `<option value="">NO TUNNEL SELECTED • MINE-WIDE</option>` + sortedNodes.map(n=>`<option value="${n.node_id}">${n.node_id} • ${n.location}</option>`).join('');
+    if(previous === '' || sortedNodes.some(n=>n.node_id===previous)) select.value = previous;
+    else { personnelTunnel = ''; select.value = ''; }
+    updatePersonnelUI();
+}
+
+document.getElementById('personnel-tunnel').addEventListener('change', function(){
+    personnelTunnel = this.value;
+    lastVoiceRisk = {};
+    stopVoiceAlerts();
+    updatePersonnelUI();
+    updateAlarmState();
+    updateVoiceAlerts();
+    if(activeModalNode) openDetails(activeModalNode.node_id);
+});
+function openWorkerLocation(){
+
+    const modal =
+        document.getElementById('worker-location-modal');
+
+    const select =
+        document.getElementById('cr-personnel-tunnel');
+
+    const current =
+        document.getElementById('worker-current-location');
+
+    select.innerHTML =
+        '<option value="">NO TUNNEL SELECTED • MINE-WIDE</option>' +
+        Object.values(latestNodes)
+            .sort((a,b) =>
+                a.node_id.localeCompare(b.node_id)
+            )
+            .map(node =>
+                `<option value="${node.node_id}">
+                    ${node.node_id} • ${node.location}
+                </option>`
+            )
+            .join('');
+
+    select.value = personnelTunnel;
+
+    current.textContent =
+        personnelTunnel || 'MINE-WIDE';
+
+    modal.classList.add('open');
+    modal.setAttribute('aria-hidden','false');
+}
+
+
+function closeWorkerLocation(){
+
+    const modal =
+        document.getElementById('worker-location-modal');
+
+    modal.classList.remove('open');
+    modal.setAttribute('aria-hidden','true');
+}
+
+
+document
+    .getElementById('cr-change-worker-button')
+    .addEventListener('click', openWorkerLocation);
+
+
+document
+    .getElementById('worker-location-close')
+    .addEventListener('click', closeWorkerLocation);
+
+
+document
+    .getElementById('worker-location-close-2')
+    .addEventListener('click', closeWorkerLocation);
+
+
+document
+    .getElementById('worker-location-modal')
+    .addEventListener('click', e => {
+
+        if(e.target.id === 'worker-location-modal'){
+            closeWorkerLocation();
+        }
+
+    });
+
+
+document
+    .getElementById('cr-personnel-tunnel')
+    .addEventListener('change', function(){
+
+        personnelTunnel = this.value;
+
+        lastVoiceRisk = {};
+
+        stopVoiceAlerts();
+        updatePersonnelUI();
+        updateAlarmState();
+        updateVoiceAlerts();
+
+        if(activeModalNode){
+            openDetails(activeModalNode.node_id);
+        }
+
+        document.getElementById(
+            'worker-current-location'
+        ).textContent =
+            personnelTunnel || 'MINE-WIDE';
+    });
+
+const routeProfiles = {
+    MINE_TUNNEL_01: {
+        exitA: 'EXIT A • 120 m',
+        exitB: 'EXIT B • 180 m',
+        svg: `<svg viewBox="0 0 900 245" preserveAspectRatio="none" aria-label="Illustrative escape route for Tunnel 01">
+            <path d="M35 62 H170 V112 H290 V72 H420 V125 H560 V78 H720 V110 H865" fill="none" stroke="#87929d" stroke-width="11" stroke-linecap="round" stroke-linejoin="round" opacity=".75"/>
+            <path d="M95 62 V175 H250 V205 H430 V170 H605 V205 H805" fill="none" stroke="#687581" stroke-width="10" stroke-linecap="round" stroke-linejoin="round" opacity=".65"/>
+            <path d="M55 62 H170 V112 H290 V72 H420 V125 H560 V78 H720 V110 H865" fill="none" stroke="#31d78e" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M100 62 V175 H250 V205 H430 V170 H605 V205 H805" fill="none" stroke="#42b9ff" stroke-width="4" stroke-dasharray="9 7" stroke-linecap="round" stroke-linejoin="round"/>
+            <circle cx="55" cy="62" r="10" fill="#ff5858"/><circle cx="55" cy="62" r="4" fill="#fff"/>
+            <circle cx="865" cy="110" r="7" fill="#31d78e"/><circle cx="805" cy="205" r="7" fill="#31d78e"/>
+            <text x="40" y="40" fill="#ff8c8c" font-size="12">CURRENT TUNNEL 01</text>
+        </svg>`
+    },
+    MINE_TUNNEL_02: {
+        exitA: 'EXIT A • 95 m',
+        exitB: 'EXIT B • 165 m',
+        svg: `<svg viewBox="0 0 900 245" preserveAspectRatio="none" aria-label="Illustrative escape route for Tunnel 02">
+            <path d="M60 185 H155 V120 H275 V160 H390 V92 H510 V140 H655 V65 H860" fill="none" stroke="#87929d" stroke-width="11" stroke-linecap="round" stroke-linejoin="round" opacity=".75"/>
+            <path d="M75 185 V55 H205 V85 H350 V45 H515 V78 H690 V45" fill="none" stroke="#687581" stroke-width="10" stroke-linecap="round" stroke-linejoin="round" opacity=".65"/>
+            <path d="M60 185 H155 V120 H275 V160 H390 V92 H510 V140 H655 V65 H860" fill="none" stroke="#31d78e" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M75 185 V55 H205 V85 H350 V45 H515 V78 H690 V45" fill="none" stroke="#42b9ff" stroke-width="4" stroke-dasharray="9 7" stroke-linecap="round" stroke-linejoin="round"/>
+            <circle cx="60" cy="185" r="10" fill="#ff5858"/><circle cx="60" cy="185" r="4" fill="#fff"/>
+            <circle cx="860" cy="65" r="7" fill="#31d78e"/><circle cx="690" cy="45" r="7" fill="#31d78e"/>
+            <text x="45" y="215" fill="#ff8c8c" font-size="12">CURRENT TUNNEL 02</text>
+        </svg>`
+    },
+    MINE_TUNNEL_03: {
+        exitA: 'EXIT A • 140 m',
+        exitB: 'EXIT B • 210 m',
+        svg: `<svg viewBox="0 0 900 245" preserveAspectRatio="none" aria-label="Illustrative escape route for Tunnel 03">
+            <path d="M45 110 H160 V52 H300 V95 H430 V48 H575 V100 H700 V150 H850" fill="none" stroke="#87929d" stroke-width="11" stroke-linecap="round" stroke-linejoin="round" opacity=".75"/>
+            <path d="M45 110 V180 H190 V205 H345 V165 H500 V205 H650 V175 H820" fill="none" stroke="#687581" stroke-width="10" stroke-linecap="round" stroke-linejoin="round" opacity=".65"/>
+            <path d="M45 110 H160 V52 H300 V95 H430 V48 H575 V100 H700 V150 H850" fill="none" stroke="#31d78e" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M45 110 V180 H190 V205 H345 V165 H500 V205 H650 V175 H820" fill="none" stroke="#42b9ff" stroke-width="4" stroke-dasharray="9 7" stroke-linecap="round" stroke-linejoin="round"/>
+            <circle cx="45" cy="110" r="10" fill="#ff5858"/><circle cx="45" cy="110" r="4" fill="#fff"/>
+            <circle cx="850" cy="150" r="7" fill="#31d78e"/><circle cx="820" cy="175" r="7" fill="#31d78e"/>
+            <text x="30" y="135" fill="#ff8c8c" font-size="12">CURRENT TUNNEL 03</text>
+        </svg>`
+    },
+    MINE_TUNNEL_04: {
+        exitA: 'EXIT A • 110 m',
+        exitB: 'EXIT B • 195 m',
+        svg: `<svg viewBox="0 0 900 245" preserveAspectRatio="none" aria-label="Illustrative escape route for Tunnel 04">
+            <path d="M80 55 H200 V95 H325 V55 H455 V100 H590 V55 H730 V92 H865" fill="none" stroke="#87929d" stroke-width="11" stroke-linecap="round" stroke-linejoin="round" opacity=".75"/>
+            <path d="M80 55 V145 H180 V195 H330 V165 H490 V210 H640 V175 H810" fill="none" stroke="#687581" stroke-width="10" stroke-linecap="round" stroke-linejoin="round" opacity=".65"/>
+            <path d="M80 55 H200 V95 H325 V55 H455 V100 H590 V55 H730 V92 H865" fill="none" stroke="#31d78e" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M80 55 V145 H180 V195 H330 V165 H490 V210 H640 V175 H810" fill="none" stroke="#42b9ff" stroke-width="4" stroke-dasharray="9 7" stroke-linecap="round" stroke-linejoin="round"/>
+            <circle cx="80" cy="55" r="10" fill="#ff5858"/><circle cx="80" cy="55" r="4" fill="#fff"/>
+            <circle cx="865" cy="92" r="7" fill="#31d78e"/><circle cx="810" cy="175" r="7" fill="#31d78e"/>
+            <text x="65" y="32" fill="#ff8c8c" font-size="12">CURRENT TUNNEL 04</text>
+        </svg>`
+    }
+};
+
+function renderRoute(nodeId){
+    const profile = routeProfiles[nodeId] || routeProfiles.MINE_TUNNEL_01;
+    const holder = document.getElementById('route-map-content');
+    if(!holder) return;
+    holder.innerHTML = `${profile.svg}
+        <div class="route-label exit-a">${profile.exitA}</div>
+        <div class="route-label exit-b">${profile.exitB}</div>`;
+}
+
+function openDetails(nodeId){
+    const node = latestNodes[nodeId];
+    if(!node) return;
+    activeModalNode = node;
+    document.getElementById('modal-title').textContent = node.node_id;
+    document.getElementById('modal-sub').textContent = `${node.location} • Prototype detailed view`;
+    const aiStatusEl = document.getElementById('detail-ai-status');
+
+aiStatusEl.textContent = node.ai_status || '--';
+
+aiStatusEl.className = 'detail-ai-status';
+
+if(node.ai_status === 'ANOMALY'){
+    aiStatusEl.classList.add('danger');
+}else if(node.ai_status === 'LEARNING'){
+    aiStatusEl.classList.add('learning');
+}else{
+    aiStatusEl.classList.add('safe');
+}
+
+document.getElementById('detail-ai-score').textContent =
+    node.ai_anomaly_score !== undefined
+        ? Number(node.ai_anomaly_score).toFixed(4)
+        : '--';
+
+document.getElementById('detail-ai-message').textContent =
+    node.ai_message || '--';
+
+    const readings = [
+    ['CO Gas', `${node.co} ppm`, getSensorLevel('co', node.co)],
+    ['Temperature', `${node.temperature} °C`, getSensorLevel('temperature', node.temperature)],
+    ['Humidity', `${node.humidity} %`, 'safe'],
+    ['Smoke Density', `${node.smoke_density} %`, getSensorLevel('smoke_density', node.smoke_density)],
+    ['Air Flow', `${node.air_flow} m/s`, getSensorLevel('air_flow', node.air_flow)]
+    ];
+
+    document.getElementById('detail-readings').innerHTML =
+    readings.map(([k,v,level]) =>
+        `<div class="detail-row">
+            <span>${k}</span>
+            <strong class="detail-sensor-value ${level}">
+                ${v}
+            </strong>
+        </div>`
+    ).join('');
+
+    document.getElementById('detail-analysis').innerHTML = [
+        ['Risk level', `<span class="${node.risk==='DANGER'?'status-danger':node.risk==='WARNING'?'status-warning':'status-safe'}">${node.risk}</span>`],
+        ['Risk score', `<span class="${node.risk==='DANGER'?'status-danger':node.risk==='WARNING'?'status-warning':'status-safe'}">${Math.min(node.risk_score || 0, 5)} / 5</span>`],
+        ['Status', `<span style="color:${node.risk==='DANGER'?'var(--red)':node.risk==='WARNING'?'var(--yellow)':'var(--green)'}">${node.risk==='DANGER'?'Immediate attention required':node.risk==='WARNING'?'Requires monitoring':'All systems normal'}</span>`],
+        ['Updated', new Date().toLocaleTimeString()]
+    ].map(([k,v])=>`<div class="detail-row"><span>${k}</span><strong>${v}</strong></div>`).join('');
+
+    const factors = node.risk_reasons || ['No abnormal conditions detected'];
+    document.getElementById('detail-factors').innerHTML = factors.map(f=>`<div class="factor"><span class="factor-dot"></span><span>${f}</span></div>`).join('');
+
+    const personnelHere = personnelTunnel === node.node_id;
+    document.getElementById('detail-personnel').innerHTML = personnelHere
+        ? `<div class="detail-row"><span>Person 01</span><strong class="${node.risk==='DANGER'?'status-danger':node.risk==='WARNING'?'status-warning':'status-safe'}">${node.risk==='DANGER'?'AT RISK':node.risk==='WARNING'?'CAUTION':'SAFE'}</strong></div><div class="detail-row"><span>Current location</span><strong>${node.node_id}</strong></div>`
+        : `<div class="detail-row"><span>Personnel detected</span><strong>None</strong></div><div class="detail-row"><span>Tracking mode</span><strong>${personnelTunnel ? personnelTunnel : 'Mine-wide'}</strong></div>`;
+
+    document.getElementById('detail-info').innerHTML = [
+        ['Tunnel ID', node.node_id],
+        ['Section', sectionFor(parseInt(node.node_id.match(/(\d+)$/)?.[1] || '1',10)-1)],
+        ['Data source', 'Simulated sensor node'],
+        ['Route view', 'Illustrative prototype route']
+    ].map(([k,v])=>`<div class="detail-row"><span>${k}</span><strong>${v}</strong></div>`).join('');
+
+    const recs = [];
+    if(node.risk_reasons?.length){
+        for(const reason of node.risk_reasons){
+            if(reason.includes('CO')) recs.push('Monitor CO gas levels closely');
+            if(reason.includes('Temperature')) recs.push('Monitor temperature conditions');
+            if(reason.includes('Smoke')) recs.push('Check smoke conditions and ventilation');
+            if(reason.includes('Air Flow')) recs.push('Check ventilation / air flow');
+        }
+    }
+    if(node.risk==='DANGER') recs.push('Follow verified emergency procedures and escape route plan');
+    if(!recs.length) recs.push('Continue routine monitoring');
+    document.getElementById('detail-recommendations').innerHTML = [...new Set(recs)].map(r=>`<div class="recommendation"><span>•</span><span>${r}</span></div>`).join('');
+
+    renderRoute(node.node_id);
+    const modal = document.getElementById('detail-modal');
+    modal.classList.add('open'); modal.setAttribute('aria-hidden','false');
+}
+
+function closeDetails(){
+    const modal = document.getElementById('detail-modal');
+    modal.classList.remove('open'); modal.setAttribute('aria-hidden','true'); activeModalNode=null;
+}
+
+document.getElementById('modal-close').addEventListener('click', closeDetails);
+document.getElementById('modal-close-2').addEventListener('click', closeDetails);
+document.getElementById('detail-modal').addEventListener('click', e=>{ if(e.target.id==='detail-modal') closeDetails(); });
+document.addEventListener('keydown', e=>{ if(e.key==='Escape') closeDetails(); });
+
+function renderNodes(sortedNodes){
+    const container = document.getElementById('nodes');
+    container.innerHTML='';
+    latestNodes = {};
+
+    sortedNodes.forEach(node=>{
+        latestNodes[node.node_id] = node;
+        const card = document.createElement('div');
+        card.className = `node ${node.risk==='DANGER'?'danger-border':node.risk==='WARNING'?'warning-border':''}`;
+        card.innerHTML = `
+            <div class="node-header">
+                <div class="node-title"><div class="node-name">${node.node_id}</div><div class="node-location">📍 ${node.location}</div></div>
+                <div class="node-status ${riskClass(node.risk)}">${node.risk}</div>
+            </div>
+            ${sensorHtml('CO Gas','🧪','co',node.co,'ppm')}
+            ${sensorHtml('Temperature','🌡️','temperature',node.temperature,'°C')}
+            ${sensorHtml('Humidity','💧','humidity',node.humidity,'%')}
+            ${sensorHtml('Smoke Density','🌫️','smoke_density',node.smoke_density,'%')}
+            ${sensorHtml('Air Flow','💨','air_flow',node.air_flow,'m/s')}
+            <div class="node-footer">
+                <div class="risk-score">Risk Score: <strong class="${scoreClass(node.risk)}">${Math.min(node.risk_score || 0, 5)} / 5</strong><div style="margin-top:4px;font-size:10px;color:#7f8c99;">${(node.risk_reasons || []).filter(r => r !== 'No abnormal conditions detected').length} risk factors detected</div></div>
+                <button class="node-open" onclick="openDetails('${node.node_id}')">View Details →</button>
+            </div>`;
+        container.appendChild(card);
+    });
+}
+
+function detectIncidents(sortedNodes){
+    sortedNodes.forEach(node => {
+        const oldRisk = previousRisk[node.node_id];
+        const newRisk = node.risk;
+
+        if (
+            (newRisk === 'WARNING' || newRisk === 'DANGER') &&
+            newRisk !== oldRisk
+        ) {
+            const factors = (node.risk_reasons || [])
+                .filter(r => r !== 'No abnormal conditions detected')
+                .join(' + ');
+
+            incidentHistory.unshift({
+                time: new Date().toLocaleTimeString(),
+                node_id: node.node_id,
+                location: node.location,
+                risk: newRisk,
+                factors: factors || 'Abnormal conditions detected'
+            });
+
+            incidentHistory = incidentHistory.slice(0, 8);
+        }
+
+        previousRisk[node.node_id] = newRisk;
+    });
+}
+
+function renderIncidentHistory(){
+    const container = document.getElementById('incident-history');
+    const count = document.getElementById('incident-count');
+
+    count.textContent = `${incidentHistory.length} recorded`;
+
+    if(!incidentHistory.length){
+        container.innerHTML = '<div class="alert"><strong>System:</strong> No incidents recorded yet.</div>';
+        return;
+    }
+
+    container.innerHTML = incidentHistory.map(incident => `
+        <div class="alert">
+            <div class="alert-line">
+                <strong class="${incident.risk === 'DANGER' ? 'status-danger' : 'status-warning'}">
+                    ${incident.risk === 'DANGER' ? '🚨 DANGER' : '⚠️ WARNING'}: ${incident.node_id}
+                </strong>
+                <span>${incident.time}</span>
+            </div>
+            <div class="alert-reasons">${incident.factors}</div>
+        </div>
+    `).join('');
+}
+
+function openRecentIncidents(){
+    renderIncidentHistory();
+    const modal = document.getElementById('incident-modal');
+    modal.classList.add('open');
+    modal.setAttribute('aria-hidden','false');
+}
+
+function closeRecentIncidents(){
+    const modal = document.getElementById('incident-modal');
+    modal.classList.remove('open');
+    modal.setAttribute('aria-hidden','true');
+}
+
+document.getElementById('view-incidents-button').addEventListener('click', openRecentIncidents);
+document.getElementById('incident-modal-close').addEventListener('click', closeRecentIncidents);
+document.getElementById('incident-modal-close-2').addEventListener('click', closeRecentIncidents);
+document.getElementById('incident-modal').addEventListener('click', e=>{
+    if(e.target.id==='incident-modal') closeRecentIncidents();
+});
+
+function renderAlerts(sortedNodes){
+    const alerts = document.getElementById('alerts');
+    const danger = sortedNodes.filter(n=>n.risk==='DANGER');
+    const warning = sortedNodes.filter(n=>n.risk==='WARNING');
+    const affected = [...danger,...warning];
+    document.getElementById('alert-count').textContent = `${affected.length} active`;
+    alerts.innerHTML='';
+    if(!affected.length){
+        alerts.innerHTML='<div class="alert"><strong style="color:var(--green)">✓ All Clear:</strong> No active hazards detected.</div>';
+        return;
+    }
+    alerts.innerHTML = `<div class="alert-summary">
+        ${danger.length ? `<strong class="summary-danger">🚨 DANGER IN MINE TUNNELS ${danger.map(n=>n.node_id.match(/(\d+)$/)?.[1]||n.node_id).join(' AND ')}</strong>`:''}
+        ${warning.length ? `<strong class="summary-warning">⚠️ WARNING IN MINE TUNNELS ${warning.map(n=>n.node_id.match(/(\d+)$/)?.[1]||n.node_id).join(' AND ')}</strong>`:''}
+    </div>`;
+    affected.forEach(node=>{
+        const personHere = personnelTunnel === node.node_id;
+        alerts.innerHTML += `<div class="alert"><div class="alert-line"><strong class="${node.risk==='DANGER'?'status-danger':'status-warning'}">${node.risk==='DANGER'?'🚨 DANGER':'⚠️ WARNING'}: ${node.node_id}</strong><span>${new Date().toLocaleTimeString()}</span></div><div class="alert-reasons">${(node.risk_reasons||[]).join(' • ')}${personHere ? ' • 👷 Person 01 currently here' : ''}</div></div>`;
+    });
+}
+
+function setAverage(id, values, digits=1, suffix=''){
+    const avg = values.reduce((a,b)=>a+b,0)/Math.max(values.length,1);
+    document.getElementById(id).textContent = `${avg.toFixed(digits)} ${suffix}`.trim();
+}
+function recordTrendData(sortedNodes){
+    sortedNodes.forEach(node => {
+
+        if(!trendHistory[node.node_id]){
+            trendHistory[node.node_id] = [];
+        }
+
+        trendHistory[node.node_id].push({
+            time: Date.now(),
+            co: Number(node.co),
+            temperature: Number(node.temperature),
+            smoke_density: Number(node.smoke_density),
+            air_flow: Number(node.air_flow)
+        });
+
+        trendHistory[node.node_id] =
+            trendHistory[node.node_id].slice(-900);
+    });
+}
+
+
+function getTrendSeries(metric){
+
+    const cutoff = Date.now() - (trendRange * 1000);
+
+    let histories = [];
+
+    if(trendSelectedTunnel === 'ALL'){
+        histories = Object.values(trendHistory);
+    }else{
+        if(trendHistory[trendSelectedTunnel]){
+            histories = [trendHistory[trendSelectedTunnel]];
+        }
+    }
+
+    const filtered = histories.map(history =>
+        history.filter(point => point.time >= cutoff)
+    );
+
+    if(!filtered.length){
+        return [];
+    }
+
+    if(trendSelectedTunnel !== 'ALL'){
+        return filtered[0].map(point => ({
+            time: point.time,
+            value: point[metric]
+        }));
+    }
+
+    const combined = {};
+
+    filtered.forEach(history => {
+        history.forEach(point => {
+
+            const second = Math.floor(point.time / 1000) * 1000;
+
+            if(!combined[second]){
+                combined[second] = {
+                    time: second,
+                    values: []
+                };
+            }
+
+            combined[second].values.push(point[metric]);
+        });
+    });
+
+    return Object.values(combined)
+        .sort((a,b) => a.time - b.time)
+        .map(point => ({
+            time: point.time,
+            value:
+                point.values.reduce((a,b) => a + b, 0)
+                / point.values.length
+        }));
+}
+
+
+function drawTrendChart(canvasId, series, label, sensorKey){
+
+    const canvas = document.getElementById(canvasId);
+
+    if(!canvas){
+        return;
+    }
+
+    const rect = canvas.getBoundingClientRect();
+    const dpr = window.devicePixelRatio || 1;
+
+    canvas.width = rect.width * dpr;
+    canvas.height = rect.height * dpr;
+
+    const ctx = canvas.getContext('2d');
+
+    ctx.scale(dpr,dpr);
+
+    const width = rect.width;
+    const height = rect.height;
+
+    ctx.clearRect(0,0,width,height);
+
+    ctx.fillStyle = '#0a1118';
+    ctx.fillRect(0,0,width,height);
+
+    if(!series.length){
+        ctx.fillStyle = '#71808e';
+        ctx.font = '12px Inter, Segoe UI, Arial';
+        ctx.textAlign = 'center';
+        ctx.fillText(
+            'Collecting live data...',
+            width / 2,
+            height / 2
+        );
+        return;
+    }
+
+    const padding = {
+        left:42,
+        right:12,
+        top:15,
+        bottom:25
+    };
+
+    const graphWidth =
+        width - padding.left - padding.right;
+
+    const graphHeight =
+        height - padding.top - padding.bottom;
+
+    const values = series.map(point => point.value);
+
+    let min = Math.min(...values);
+    let max = Math.max(...values);
+
+    if(min === max){
+        min -= 1;
+        max += 1;
+    }
+
+    const range = max - min;
+
+    min -= range * 0.1;
+    max += range * 0.1;
+
+    ctx.strokeStyle = '#1c2935';
+    ctx.lineWidth = 1;
+
+    for(let i = 0; i <= 4; i++){
+
+        const y =
+            padding.top +
+            (graphHeight * i / 4);
+
+        ctx.beginPath();
+        ctx.moveTo(padding.left,y);
+        ctx.lineTo(width - padding.right,y);
+        ctx.stroke();
+    }
+
+    ctx.fillStyle = '#71808e';
+    ctx.font = '9px Inter, Segoe UI, Arial';
+    ctx.textAlign = 'right';
+
+    for(let i = 0; i <= 4; i++){
+
+        const value =
+            max -
+            ((max - min) * i / 4);
+
+        const y =
+            padding.top +
+            (graphHeight * i / 4);
+
+        ctx.fillText(
+            value.toFixed(1),
+            padding.left - 7,
+            y + 3
+        );
+    }
+
+    const latestPoint = series[series.length - 1];
+
+let trendColor = '#31d78e';
+
+if(latestPoint){
+    const level = getSensorLevel(sensorKey, latestPoint.value);
+
+    if(level === 'danger'){
+        trendColor = '#ff5858';
+    }
+    else if(level === 'warning'){
+        trendColor = '#ffbd3d';
+    }
+}
+
+ctx.strokeStyle = trendColor;
+
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+
+    series.forEach((point,index) => {
+
+        const x =
+            padding.left +
+            (
+                index /
+                Math.max(series.length - 1,1)
+            ) *
+            graphWidth;
+
+        const y =
+            padding.top +
+            (
+                (max - point.value) /
+                (max - min)
+            ) *
+            graphHeight;
+
+        if(index === 0){
+            ctx.moveTo(x,y);
+        }else{
+            ctx.lineTo(x,y);
+        }
+    });
+
+    ctx.stroke();
+
+    const latest = series[series.length - 1];
+
+    ctx.fillStyle = trendColor;
+
+    const latestX =
+        padding.left + graphWidth;
+
+    const latestY =
+        padding.top +
+        (
+            (max - latest.value) /
+            (max - min)
+        ) *
+        graphHeight;
+
+    ctx.beginPath();
+    ctx.arc(latestX,latestY,3.5,0,Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = '#71808e';
+    ctx.font = '9px Inter, Segoe UI, Arial';
+    ctx.textAlign = 'center';
+
+    ctx.fillText(
+        'OLDER',
+        padding.left,
+        height - 7
+    );
+
+    ctx.fillText(
+        'NOW',
+        width - padding.right,
+        height - 7
+    );
+}
+
+
+function renderTrendCharts(){
+
+    drawTrendChart(
+    'trend-co',
+    getTrendSeries('co'),
+    'CO',
+    'co'
+);
+
+    drawTrendChart(
+    'trend-temperature',
+    getTrendSeries('temperature'),
+    'Temperature',
+    'temperature'
+);
+
+    drawTrendChart(
+    'trend-smoke',
+    getTrendSeries('smoke_density'),
+    'Smoke',
+    'smoke_density'
+);
+
+    drawTrendChart(
+    'trend-airflow',
+    getTrendSeries('air_flow'),
+    'Air Flow',
+    'air_flow'
+);
+}
+
+
+function populateTrendTunnelSelector(){
+
+    const select =
+        document.getElementById('trend-tunnel');
+
+    if(!select){
+        return;
+    }
+
+    const previous = trendSelectedTunnel;
+
+    select.innerHTML =
+        '<option value="ALL">MINE AVERAGE</option>' +
+        Object.keys(trendHistory)
+            .sort()
+            .map(id =>
+                `<option value="${id}">${id}</option>`
+            )
+            .join('');
+
+    if(
+        previous === 'ALL' ||
+        trendHistory[previous]
+    ){
+        select.value = previous;
+    }else{
+        trendSelectedTunnel = 'ALL';
+        select.value = 'ALL';
+    }
+}
+
+
+function openTrends(){
+
+    populateTrendTunnelSelector();
+    renderTrendCharts();
+
+    const modal =
+        document.getElementById('trends-modal');
+
+    modal.classList.add('open');
+    modal.setAttribute('aria-hidden','false');
+}
+
+
+function closeTrends(){
+
+    const modal =
+        document.getElementById('trends-modal');
+
+    modal.classList.remove('open');
+    modal.setAttribute('aria-hidden','true');
+}
+
+
+document
+    .getElementById('view-trends-button')
+    .addEventListener('click',openTrends);
+
+document
+    .getElementById('trends-modal-close')
+    .addEventListener('click',closeTrends);
+
+document
+    .getElementById('trends-modal-close-2')
+    .addEventListener('click',closeTrends);
+
+document
+    .getElementById('trends-modal')
+    .addEventListener('click',e=>{
+        if(e.target.id === 'trends-modal'){
+            closeTrends();
+        }
+    });
+
+
+document
+    .getElementById('trend-tunnel')
+    .addEventListener('change',function(){
+
+        trendSelectedTunnel = this.value;
+
+        renderTrendCharts();
+    });
+
+
+document
+    .getElementById('trend-range')
+    .addEventListener('change',function(){
+
+        trendRange = Number(this.value);
+
+        renderTrendCharts();
+    });
+
+
+window.addEventListener('resize',()=>{
+
+    const modal =
+        document.getElementById('trends-modal');
+
+    if(modal && modal.classList.contains('open')){
+        renderTrendCharts();
+    }
+});
+
+function updateClock(){
+    const now = new Date();
+
+    document.getElementById('clock-time').textContent =
+        now.toLocaleTimeString();
+
+    document.getElementById('clock-date').textContent =
+        now.toLocaleDateString(undefined,{
+            day:'2-digit',
+            month:'short',
+            year:'numeric'
+        });
+}
+
+function toggleControlRoom(){
+    controlRoomMode = !controlRoomMode;
+
+    const sections = [
+        document.querySelector('.top-grid'),
+        document.getElementById('nodes'),
+        document.querySelector('.bottom-grid'),
+        document.querySelector('.personnel-panel')
+    ];
+
+    sections.forEach(section => {
+        if(section){
+            section.classList.toggle('view-hidden', controlRoomMode);
+        }
+    });
+
+    const controlRoom = document.getElementById('control-room-view');
+
+    if(controlRoom){
+        controlRoom.classList.toggle('view-hidden', !controlRoomMode);
+    }
+
+    const button = document.getElementById('control-room-button');
+
+    if(button){
+        button.textContent = controlRoomMode
+            ? '← MINE DASHBOARD'
+            : '🖥️ CONTROL ROOM';
+    }
+}
+
+function updateControlRoom(nodes){
+    const tunnelCount = nodes.length;
+    const dangerNodes = nodes.filter(node => node.risk === 'DANGER');
+    const warningNodes = nodes.filter(node => node.risk === 'WARNING');
+    const aiAnomalies = nodes.filter(
+    node => node.ai_status === 'ANOMALY'
+);
+
+const aiLearning = nodes.filter(
+    node => node.ai_status === 'LEARNING'
+);
+
+const crAIStatus = document.getElementById('cr-ai-status');
+const crAIDetail = document.getElementById('cr-ai-detail');
+const crAIAnomalyCount = document.getElementById('cr-ai-anomaly-count');
+const crAIAnomalyPercent = document.getElementById('cr-ai-anomaly-percent');
+const crAIMostUnusual = document.getElementById('cr-ai-most-unusual');
+const crAIMostScore = document.getElementById('cr-ai-most-score');
+
+let mineAIStatus = 'NORMAL';
+
+if(aiLearning.length > 0){
+    mineAIStatus = 'LEARNING';
+}
+else if(aiAnomalies.length > 0){
+    mineAIStatus = 'ANOMALY DETECTED';
+}
+
+crAIStatus.textContent = mineAIStatus;
+crAIStatus.className = '';
+
+if(mineAIStatus === 'ANOMALY DETECTED'){
+    crAIStatus.classList.add('status-danger');
+}
+else if(mineAIStatus === 'LEARNING'){
+    crAIStatus.classList.add('status-learning');
+}
+else{
+    crAIStatus.classList.add('status-safe');
+}
+
+crAIDetail.textContent =
+    aiLearning.length > 0
+        ? 'Building normal-condition baseline...'
+        : aiAnomalies.length > 0
+            ? `${aiAnomalies.length} of ${nodes.length} tunnels show unusual patterns.`
+            : 'All monitored tunnels are within the learned baseline.';
+
+crAIAnomalyCount.textContent =
+    `${aiAnomalies.length} / ${nodes.length}`;
+
+const crAnomalyPercent = nodes.length > 0
+    ? Math.round((aiAnomalies.length / nodes.length) * 100)
+    : 0;
+
+crAIAnomalyPercent.textContent =
+    `${crAnomalyPercent}%`;
+
+if(aiAnomalies.length > 0){
+
+    const mostUnusual = [...aiAnomalies].sort(
+        (a,b) => a.ai_anomaly_score - b.ai_anomaly_score
+    )[0];
+
+    crAIMostUnusual.textContent = mostUnusual.node_id;
+
+    crAIMostScore.textContent =
+        Number(mostUnusual.ai_anomaly_score).toFixed(4);
+
+}
+else{
+
+    crAIMostUnusual.textContent = 'NONE';
+    crAIMostScore.textContent = '--';
+
+}
+    const responsePriority =
+    document.getElementById('cr-response-priority');
+
+const affectedTunnels =
+    document.getElementById('cr-affected-tunnels');
+
+const personnelStatus =
+    document.getElementById('cr-personnel-status');
+
+const recommendedAction =
+    document.getElementById('cr-recommended-action');
+
+if(dangerNodes.length > 0){
+
+    responsePriority.textContent = 'CRITICAL';
+    responsePriority.className = 'status-danger';
+
+    affectedTunnels.textContent =
+        dangerNodes
+            .map(n => n.node_id.replace('MINE_TUNNEL_', 'T'))
+            .join(' • ');
+
+    recommendedAction.textContent =
+        'Evacuate affected zones and deploy rescue team.';
+
+}
+else if(warningNodes.length > 0){
+
+    responsePriority.textContent = 'HIGH';
+    responsePriority.className = 'status-warning';
+
+    affectedTunnels.textContent =
+        warningNodes
+            .map(n => n.node_id.replace('MINE_TUNNEL_', 'T'))
+            .join(' • ');
+
+    recommendedAction.textContent =
+        'Monitor affected zones and keep rescue team ready.';
+
+}
+else{
+
+    responsePriority.textContent = 'NORMAL';
+    responsePriority.className = 'status-safe';
+
+    affectedTunnels.textContent = 'NONE';
+
+    recommendedAction.textContent =
+        'Continue routine monitoring.';
+}
+
+const personnelNode = personnelTunnel
+    ? latestNodes[personnelTunnel]
+    : null;
+
+if(personnelNode){
+    const workerRisk = personnelNode.risk;
+
+    personnelStatus.textContent =
+        `W07 • ${personnelNode.node_id} • ${workerRisk}`;
+
+    personnelStatus.className =
+        workerRisk === 'DANGER'
+            ? 'status-danger'
+            : workerRisk === 'WARNING'
+                ? 'status-warning'
+                : 'status-safe';
+}
+else{
+    personnelStatus.textContent =
+        'W07 • Mine-wide monitoring';
+
+    personnelStatus.className = 'status-safe';
+}
+
+    document.getElementById('cr-tunnel-count').textContent = tunnelCount;
+    document.getElementById('cr-danger-count').textContent = dangerNodes.length;
+    document.getElementById('cr-danger-count').style.color = 'var(--red)';
+
+    document.getElementById('cr-warning-count').textContent = warningNodes.length;
+    document.getElementById('cr-warning-count').style.color = 'var(--yellow)';
+
+    const systemStatus = document.getElementById('cr-system-status');
+
+    if(dangerNodes.length > 0){
+    systemStatus.textContent = 'DANGER';
+    systemStatus.style.color = 'var(--red)';
+} else if(warningNodes.length > 0){
+    systemStatus.textContent = 'WARNING';
+    systemStatus.style.color = 'var(--yellow)';
+} else {
+    systemStatus.textContent = 'SAFE';
+    systemStatus.style.color = 'var(--green)';
+}
+    const priorityAlerts = document.getElementById('cr-priority-alerts');
+
+const riskNodes = nodes.filter(
+    node => node.risk === 'DANGER' || node.risk === 'WARNING'
+);
+
+if(riskNodes.length === 0){
+    priorityAlerts.innerHTML =
+        '<div class="muted">No active priority alerts.</div>';
+} else {
+    priorityAlerts.innerHTML = riskNodes.map(node => `
+        <div class="alert" style="margin-bottom:10px;border-left:4px solid ${node.risk === 'DANGER' ? 'var(--red)' : 'var(--yellow)'};">
+            <strong style="color:${node.risk === 'DANGER'
+                ? 'var(--red)'
+                : 'var(--yellow)'};">
+                ${node.risk} — ${node.location}
+            </strong>
+
+            <div class="alert-reasons">
+                ${node.risk_reasons.join(' • ')}
+            </div>
+
+            <button
+    class="node-open"
+    type="button"
+    onclick="openDetails('${node.node_id}')">
+    VIEW DETAILS →
+</button>
+        </div>
+    `).join('');
+}
+
+const wristbandStatus = document.getElementById('cr-wristband-status');
+
+const workerNode = nodes.find(
+    node => node.node_id === personnelTunnel
+);
+
+function simulateVibration(risk){
+    const wristband = document.getElementById('cr-wristband-status');
+
+    if(!wristband){
+        return;
+    }
+
+    wristband.classList.remove(
+        'wristband-warning-pulse',
+        'wristband-danger-pulse'
+    );
+
+    if(risk === 'WARNING'){
+        wristband.classList.add('wristband-warning-pulse');
+    }
+    else if(risk === 'DANGER'){
+        wristband.classList.add('wristband-danger-pulse');
+    }
+}
+
+if(workerNode){
+    let vibration = 'NORMAL';
+    let message = 'No warning. Worker can continue normally.';
+
+    if(workerNode.risk === 'DANGER'){
+        vibration = '🔴 EMERGENCY VIBRATION';
+        message = 'Immediate evacuation warning for worker.';
+    }
+    else if(workerNode.risk === 'WARNING'){
+        vibration = '🟡 CAUTION VIBRATION';
+        message = 'Warning detected. Worker should stay alert.';
+    }
+    else{
+        vibration = '🟢 NORMAL';
+        message = 'Conditions are currently safe.';
+    }
+
+    wristbandStatus.innerHTML = `
+        <div class="alert">
+            <strong>Worker W07</strong>
+            <div class="alert-reasons">
+                Location: ${workerNode.location}<br>
+                Wristband: ${vibration}<br>
+                ${message}
+            </div>
+        </div>
+    `;
+
+    simulateVibration(workerNode.risk);
+}
+
+const rescueResponse = document.getElementById('cr-rescue-response');
+
+if(dangerNodes.length > 0){
+
+    rescueResponse.innerHTML = dangerNodes.map(tunnel => `
+        <div class="alert" style="margin-bottom:10px;">
+            <strong style="color:var(--red);">
+                🚨 EMERGENCY RESPONSE — ${tunnel.node_id}
+            </strong>
+
+            <div class="alert-reasons">
+                Affected Location: ${tunnel.location}<br>
+                Action: Evacuate workers and deploy rescue team.<br>
+                Reason: ${tunnel.risk_reasons.join(' • ')}
+            </div>
+        </div>
+    `).join('');
+}
+
+else if(warningNodes.length > 0){
+    const tunnel = warningNodes[0];
+
+    rescueResponse.innerHTML = `
+        <div class="alert">
+            <strong style="color:var(--yellow);">
+                ⚠️ PREPARE RESPONSE
+            </strong>
+            <div class="alert-reasons">
+                Affected Location: ${tunnel.location}<br>
+                Action: Monitor tunnel and keep rescue team ready.
+            </div>
+        </div>
+    `;
+}
+else{
+    rescueResponse.innerHTML =
+        '<div class="muted">No rescue action required.</div>';
+}
+}
+
+async function loadSensorData(){
+    try{
+        const response = await fetch('/sensor-data');
+
+        if(!response.ok){
+            throw new Error(`HTTP ${response.status}`);
+        }
+
+        const data = await response.json();
+
+        const sortedNodes = Object.values(data).sort(
+            (a,b) => a.node_id.localeCompare(b.node_id)
+        );
+        // Update overall AI panel
+const aiAnomalies = sortedNodes.filter(
+    node => node.ai_status === "ANOMALY"
+);
+
+const aiLearning = sortedNodes.filter(
+    node => node.ai_status === "LEARNING"
+);
+
+let mineAIStatus = "NORMAL";
+
+if (aiLearning.length > 0) {
+    mineAIStatus = "LEARNING";
+} else if (aiAnomalies.length > 0) {
+    mineAIStatus = "ANOMALY DETECTED";
+}
+
+document.getElementById("overall-ai-status").textContent = mineAIStatus;
+
+document.getElementById("ai-anomaly-count").textContent =
+    `${aiAnomalies.length} / ${sortedNodes.length}`;
+
+const anomalyPercent = sortedNodes.length > 0
+    ? Math.round((aiAnomalies.length / sortedNodes.length) * 100)
+    : 0;
+
+document.getElementById("ai-anomaly-percent").textContent =
+    `${anomalyPercent}%`;
+
+if (aiAnomalies.length > 0) {
+    const mostUnusual = [...aiAnomalies].sort(
+        (a, b) => a.ai_anomaly_score - b.ai_anomaly_score
+    )[0];
+
+    document.getElementById("ai-most-unusual").textContent =
+        mostUnusual.node_id;
+
+    document.getElementById("ai-most-score").textContent =
+        Number(mostUnusual.ai_anomaly_score).toFixed(4);
+} else {
+    document.getElementById("ai-most-unusual").textContent = "NONE";
+    document.getElementById("ai-most-score").textContent = "--";
+}
+
+const overallAiStatus =
+    document.getElementById('overall-ai-status');
+
+const overallAiDetail =
+    document.getElementById('overall-ai-detail');
+
+if(aiAnomalies.length > 0){
+
+    overallAiStatus.textContent =
+        'ANOMALY DETECTED';
+
+    overallAiStatus.className =
+        'info-value status-danger';
+
+    overallAiDetail.textContent =
+        `${aiAnomalies.length} of ${sortedNodes.length} tunnels show unusual patterns.`;
+
+}
+else if(aiLearning.length > 0){
+
+    overallAiStatus.textContent =
+        'LEARNING';
+
+    overallAiStatus.className =
+        'info-value status-warning';
+
+    overallAiDetail.textContent =
+        `AI baseline still learning from safe conditions.`;
+
+}
+else{
+
+    overallAiStatus.textContent =
+        'NORMAL';
+
+    overallAiStatus.className =
+        'info-value status-safe';
+
+    overallAiDetail.textContent =
+        `No unusual patterns detected across monitored tunnels.`;
+}
+        recordTrendData(sortedNodes);
+
+populateTrendTunnelSelector();
+
+if(
+    document
+        .getElementById('trends-modal')
+        ?.classList.contains('open')
+){
+    renderTrendCharts();
+}
+
+        latestNodes = {};
+
+        sortedNodes.forEach(node => {
+            latestNodes[node.node_id] = node;
+        });
+
+        if(activeModalNode){
+    openDetails(activeModalNode.node_id);
+}
+        const mineDanger = sortedNodes.some(node => node.risk === 'DANGER');
+const mineWarning = sortedNodes.some(node => node.risk === 'WARNING');
+
+const overallStatus = document.getElementById('overall-status');
+const overallBadge = document.getElementById('overall-badge');
+
+const mineRisk = mineDanger
+    ? 'DANGER'
+    : mineWarning
+        ? 'WARNING'
+        : 'SAFE';
+
+overallStatus.textContent = mineRisk;
+overallStatus.className = 'mine-status-text ' +
+    (mineRisk === 'DANGER'
+        ? 'status-danger'
+        : mineRisk === 'WARNING'
+            ? 'status-warning'
+            : 'status-safe');
+
+overallBadge.textContent = mineRisk;
+overallBadge.className = 'status-badge ' +
+    (mineRisk === 'DANGER'
+        ? 'status-danger'
+        : mineRisk === 'WARNING'
+            ? 'status-warning'
+            : 'status-safe');
+
+        if(sortedNodes.length > 0){
+            renderNodes(sortedNodes);
+            renderAlerts(sortedNodes);
+            detectIncidents(sortedNodes);
+            populatePersonnelSelector(sortedNodes);
+            updatePersonnelUI();
+
+            setAverage('avg-co', sortedNodes.map(n => n.co), 1, 'ppm');
+            setAverage('avg-temp', sortedNodes.map(n => n.temperature), 1, '°C');
+            setAverage('avg-humidity', sortedNodes.map(n => n.humidity), 1, '%');
+            setAverage('avg-smoke', sortedNodes.map(n => n.smoke_density), 1, '%');
+
+            document.getElementById('node-count').textContent =
+                sortedNodes.length;
+
+            document.getElementById('last-updated').textContent =
+                new Date().toLocaleTimeString();
+
+            if(controlRoomMode){
+                updateControlRoom(sortedNodes);
+            }
+        }
+
+        updateAlarmState();
+        updateVoiceAlerts();
+        updateClock();
+
+    }catch(error){
+        console.error('Sensor data error:', error);
+    }
+}
+
+loadSensorData();
+setInterval(loadSensorData, 1000);
+
+</script>
+
+<script type="module" src="rover.js"></script>
+
+</body>
+</html>
