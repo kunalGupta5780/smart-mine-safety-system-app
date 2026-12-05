@@ -994,7 +994,7 @@ h1{margin:0;font-size:28px;letter-spacing:1px}
         <button id="alarm-button" class="alarm-button" type="button">🔔 ENABLE ALARM</button>
         <button id="voice-button" class="alarm-button" type="button">🔊 ENABLE VOICE</button>
         <div id="voice-indicator" class="alarm-button" style="opacity:.65;cursor:default;">🔊 VOICE ALERT INACTIVE</div>
-        <div class="live"><span class="live-dot"></span>LIVE MONITORING</div>
+        <div class="live"><span class="live-dot"></span>SIMULATED DEMO</div>
         <div class="clock"><strong id="clock-time">--:--:--</strong><span id="clock-date">--</span></div>
     </div>
 </header>
@@ -1082,9 +1082,9 @@ h1{margin:0;font-size:28px;letter-spacing:1px}
         <div class="panel-title"><h2>⚙️ System Information</h2><span class="muted">LIVE</span></div>
         <div class="system-info">
             <div class="info-box"><div class="info-label">SENSOR NODES</div><div class="info-value" id="node-count">0</div></div>
-            <div class="info-box"><div class="info-label">CONNECTION</div><div class="info-value" style="color:var(--green)">ONLINE</div></div>
+            <div class="info-box"><div class="info-label">CONNECTION</div><div class="info-value" style="color:var(--yellow)">DEMO MODE</div></div>
             <div class="info-box"><div class="info-label">UPDATE RATE</div><div class="info-value">1 SECOND</div></div>
-            <div class="info-box"><div class="info-label">DATA SOURCE</div><div class="info-value">SIMULATED SENSORS</div></div>
+            <div class="info-box"><div class="info-label">DATA SOURCE</div><div class="info-value">BROWSER SIMULATION</div></div>
            <div class="info-box">
     <div class="info-label">LAST UPDATED</div>
     <div class="info-value" id="last-updated">--</div>
@@ -1837,6 +1837,76 @@ h1{margin:0;font-size:28px;letter-spacing:1px}
     </div>
 </div>
 
+<script>
+// This Vercel project serves the browser demo only; sensor readings are simulated here.
+(() => {
+    function makeDemoReadings() {
+        const now = Date.now();
+        const sections = ['North-East', 'East', 'South-West', 'West'];
+
+        return Object.fromEntries(sections.map((location, index) => {
+            const wave = Math.sin(now / 8000 + index * 1.7);
+            const alertWindow = index === 2 && Math.floor(now / 1000) % 60 < 12;
+            const co = Math.round(8 + index * 2 + wave * 1.4 + (alertWindow ? 23 : 0));
+            const temperature = Math.round(25 + wave + (alertWindow ? 8 : 0));
+            const humidity = Math.round(50 + index * 3 + wave * 2);
+            const smoke_density = Math.round(2 + Math.max(0, wave * 2) + (alertWindow ? 15 : 0));
+            const air_flow = Math.max(0.6, Number((3 + wave * 0.2 - (alertWindow ? 1.6 : 0)).toFixed(1)));
+            let risk_score = 0;
+            const risk_reasons = [];
+
+            if (co > 40) { risk_score += 2; risk_reasons.push('High CO Gas'); }
+            else if (co > 30) { risk_score += 1; risk_reasons.push('Elevated CO Gas'); }
+            if (temperature > 33) { risk_score += 2; risk_reasons.push('High Temperature'); }
+            else if (temperature > 30) { risk_score += 1; risk_reasons.push('Elevated Temperature'); }
+            if (smoke_density > 20) { risk_score += 2; risk_reasons.push('High Smoke Density'); }
+            else if (smoke_density > 10) { risk_score += 1; risk_reasons.push('Elevated Smoke Density'); }
+            if (air_flow < 1.5) { risk_score += 2; risk_reasons.push('Low Air Flow'); }
+            else if (air_flow < 2.0) { risk_score += 1; risk_reasons.push('Reduced Air Flow'); }
+
+            const node_id = 'MINE_TUNNEL_0' + (index + 1);
+            return [node_id, {
+                node_id,
+                location: location + ' Sector',
+                co,
+                temperature,
+                humidity,
+                smoke_density,
+                air_flow,
+                risk: risk_score >= 3 ? 'DANGER' : risk_score >= 1 ? 'WARNING' : 'SAFE',
+                risk_score,
+                risk_reasons: risk_reasons.length ? risk_reasons : ['No abnormal conditions detected'],
+                ai_status: 'LEARNING',
+                ai_anomaly_score: null,
+                ai_message: 'Demo-only simulated readings; no sensor hardware or AI backend is connected.'
+            }];
+        }));
+    }
+
+    const realFetch = window.fetch.bind(window);
+    window.fetch = async (input, init = {}) => {
+        const requestUrl = typeof input === 'string' ? input : input.url;
+        const url = new URL(requestUrl, window.location.href);
+        const method = (init.method || input.method || 'GET').toUpperCase();
+
+        if (url.origin === window.location.origin && url.pathname === '/sensor-data' && method === 'GET') {
+            return new Response(JSON.stringify(makeDemoReadings()), {
+                status: 200,
+                headers: { 'Content-Type': 'application/json' }
+            });
+        }
+
+        if (url.origin === window.location.origin && url.pathname === '/rover-data' && method === 'POST') {
+            return new Response(JSON.stringify({ message: 'Demo telemetry accepted locally' }), {
+                status: 200,
+                headers: { 'Content-Type': 'application/json' }
+            });
+        }
+
+        return realFetch(input, init);
+    };
+})();
+</script>
 <script>
 const thresholdState = {
     co: {warning: 30, danger: 40, higherIsWorse: true},
