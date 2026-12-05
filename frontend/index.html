@@ -1841,12 +1841,11 @@ h1{margin:0;font-size:28px;letter-spacing:1px}
 // Browser Isolation Forest for the clearly labeled simulated demo.
 (() => {
     const featureKeys = ['co', 'temperature', 'humidity', 'smoke_density', 'air_flow'];
-    const baseline = [];
-    const baselineTarget = 160;
+    const baselines = new Map();
+    const models = new Map();
+    const baselineTarget = 60;
     const treeCount = 100;
     const maxSamples = 64;
-    let forest = null;
-    let anomalyThreshold = 0.56;
 
     function averagePathLength(size) {
         if (size <= 1) return 0;
@@ -1883,40 +1882,56 @@ h1{margin:0;font-size:28px;letter-spacing:1px}
         return pathLength(row, row[tree.key] < tree.split ? tree.left : tree.right, depth + 1);
     }
 
-    function scoreRow(row) {
-        const meanPath = forest.reduce((sum, tree) => sum + pathLength(row, tree), 0) / forest.length;
-        return Math.pow(2, -meanPath / averagePathLength(maxSamples));
+    function scoreRow(row, model) {
+        const meanPath = model.trees.reduce((sum, tree) => sum + pathLength(row, tree), 0) / model.trees.length;
+        return Math.pow(2, -meanPath / model.normalizer);
     }
 
-    function fitForest() {
-        const sampleSize = Math.min(maxSamples, baseline.length);
+    function fitForest(samples) {
+        const sampleSize = Math.min(maxSamples, samples.length);
         const maxDepth = Math.ceil(Math.log2(sampleSize));
-        forest = Array.from({ length: treeCount }, () => {
-            const sample = baseline.slice().sort(() => Math.random() - 0.5).slice(0, sampleSize);
-            return buildTree(sample, 0, maxDepth);
+        const trees = Array.from({ length: treeCount }, () => {
+            const shuffled = samples.slice();
+            for (let i = shuffled.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+            }
+            return buildTree(shuffled.slice(0, sampleSize), 0, maxDepth);
         });
-        const trainingScores = baseline.map(scoreRow).sort((a, b) => a - b);
-        anomalyThreshold = Math.min(trainingScores[Math.min(trainingScores.length - 1, Math.floor(trainingScores.length * 0.95))] || 0.56, 0.56);
+        const model = { trees, normalizer: averagePathLength(sampleSize), threshold: 0.56 };
+        const trainingScores = samples.map(row => scoreRow(row, model)).sort((a, b) => a - b);
+        const calibrated = trainingScores[Math.min(trainingScores.length - 1, Math.floor(trainingScores.length * 0.95))];
+        model.threshold = Math.min(calibrated || 0.56, 0.56);
+        return model;
     }
 
     function classify(row) {
-        if (!forest && row.risk === 'SAFE' && baseline.length < baselineTarget) {
-            baseline.push(Object.fromEntries(featureKeys.map(key => [key, Number(row[key])])));
-            if (baseline.length >= baselineTarget) fitForest();
+        let samples = baselines.get(row.node_id);
+        if (!samples) {
+            samples = [];
+            baselines.set(row.node_id, samples);
         }
-        if (!forest) {
+        let model = models.get(row.node_id);
+        if (!model && row.risk === 'SAFE' && samples.length < baselineTarget) {
+            samples.push(Object.fromEntries(featureKeys.map(key => [key, Number(row[key])])));
+            if (samples.length >= baselineTarget) {
+                model = fitForest(samples);
+                models.set(row.node_id, model);
+            }
+        }
+        if (!model) {
             row.ai_status = 'LEARNING';
             row.ai_anomaly_score = null;
-            row.ai_message = 'Learning a normal baseline from simulated safe readings (' + baseline.length + '/' + baselineTarget + ').';
+            row.ai_message = 'Learning this tunnel baseline from safe simulated readings (' + samples.length + '/' + baselineTarget + ').';
             return row;
         }
-        const score = scoreRow(row);
-        const unusual = score > anomalyThreshold;
+        const score = scoreRow(row, model);
+        const unusual = score > model.threshold;
         row.ai_status = unusual ? 'ANOMALY' : 'NORMAL';
         row.ai_anomaly_score = Number(score.toFixed(4));
         row.ai_message = unusual
-            ? 'Isolation Forest found a pattern outside the demo baseline.'
-            : 'Pattern is within the learned demo baseline.';
+            ? 'Isolation Forest found a pattern outside this tunnel demo baseline.'
+            : 'Pattern is within this tunnel learned demo baseline.';
         return row;
     }
 
