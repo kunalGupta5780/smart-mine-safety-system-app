@@ -37,7 +37,7 @@ def home():
         "message": "Smart Mine Safety System backend is running!"
     }
 
-def analyze_ai_anomaly(data, risk):
+def analyze_ai_anomaly(data, risk, learn=True):
     features = [[
         data["co"],
         data["temperature"],
@@ -49,7 +49,7 @@ def analyze_ai_anomaly(data, risk):
     # Learn only from readings that the existing safety rules
     # consider safe. This prevents obvious danger states from
     # becoming part of the normal baseline.
-    if risk == "SAFE":
+    if learn and risk == "SAFE":
         ai_history.append(features[0])
 
     if len(ai_history) < AI_MIN_SAMPLES:
@@ -78,7 +78,7 @@ def analyze_ai_anomaly(data, risk):
     }
 
 @app.post("/sensor-data")
-def receive_sensor_data(data: dict):
+def receive_sensor_data(data: dict, learn: bool = True):
 
     # Risk detection
     risk_score = 0
@@ -140,7 +140,7 @@ def receive_sensor_data(data: dict):
     if not risk_reasons:
         risk_reasons.append("No abnormal conditions detected")
 
-    ai_result = analyze_ai_anomaly(data, risk)
+    ai_result = analyze_ai_anomaly(data, risk, learn=learn)
 
 
     data["risk"] = risk
