@@ -1896,7 +1896,7 @@ h1{margin:0;font-size:28px;letter-spacing:1px}
             return buildTree(sample, 0, maxDepth);
         });
         const trainingScores = baseline.map(scoreRow).sort((a, b) => a - b);
-        anomalyThreshold = trainingScores[Math.min(trainingScores.length - 1, Math.floor(trainingScores.length * 0.95))] || 0.56;
+        anomalyThreshold = Math.min(trainingScores[Math.min(trainingScores.length - 1, Math.floor(trainingScores.length * 0.95))] || 0.56, 0.56);
     }
 
     function classify(row) {
