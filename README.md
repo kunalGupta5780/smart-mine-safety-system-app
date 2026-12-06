@@ -1,63 +1,292 @@
 # Smart Mine Safety System
 
-An underground mine safety, monitoring and rescue prototype developed for
-Smart India Hackathon 2026.
+An independently developed software prototype for exploring how simulated mine-condition readings can be monitored, classified and reviewed. I developed the project for the Smart India Hackathon (SIH). The repository contains a four-tunnel browser dashboard, a separate Python FastAPI service, a sensor-data simulator, a Python Isolation Forest pipeline, and a rover demonstration.
 
-## Overview
+> **Prototype scope:** Sensor values, worker location, and rover activity are simulated. The project has not been connected to physical mine sensors, tested in an operating mine, or validated for real safety decisions.
 
-The Smart Mine Safety System is designed to monitor underground mine
-conditions, identify abnormal environmental patterns, and provide
-operators with a centralized control-room dashboard for monitoring and
-response.
+## Problem statement
 
-The prototype combines simulated sensor nodes, a FastAPI backend,
-real-time monitoring, risk classification, anomaly detection, worker
-wristband simulation, and a 3D autonomous rescue rover simulation for
-post-collapse inspection.
+Underground mine teams need clear, timely information about changing environmental conditions. A monitoring tool can help operators review readings from several areas and notice conditions that deserve attention. This project explores that software workflow: generating sensor-like readings, applying transparent threshold rules, and comparing those rules with an unsupervised anomaly detector.
 
-## Key Features
+The project is a demonstration of that workflow. It does not establish that the chosen sensors, thresholds, model or alerts are suitable for an actual mine.
 
-- 🌡️ Real-time environmental sensor monitoring
-- ⚠️ Risk classification based on environmental conditions
-- 📊 Live control-room monitoring dashboard
-- 🚨 Risk alerts and emergency response interface
-- 🤖 3D autonomous rescue rover simulation
-- 🪨 Post-collapse mine inspection simulation
-- 🌡️ Simulated thermal inspection mode
-- 📡 Sensor and rover telemetry through REST APIs
-- 🧠 Sensor-pattern anomaly detection
-- 🧑‍🚒 Worker wristband emergency simulation
-- 🧪 Controlled and randomized sensor-data simulation
+## Proposed solution
 
-## Dashboard
+The prototype presents four tunnel views and a control-room interface for simulated measurements such as carbon monoxide (CO), temperature, humidity, smoke density and airflow. A standalone Python simulator sends readings to a FastAPI backend. The backend calculates a rule-based risk level and, separately, can score a reading with a scikit-learn Isolation Forest after it has collected enough safe readings.
 
-The main dashboard provides a centralized view of mine conditions, including CO, temperature, humidity, smoke density, air flow, risk levels, alerts, and anomaly analysis.
+The deployed Vercel site follows a separate browser-demo path. Its dashboard creates synthetic readings and uses JavaScript demo logic; it does not send those dashboard readings to the Python FastAPI service. The local Python API pipeline can be exercised with the simulator and API requests as described below.
 
-![Main Dashboard](screenshots/dashboard.png)
+## Key features
 
-## Rover Operations
+- Four simulated tunnel monitoring views with changing readings.
+- A FastAPI service for sensor and rover telemetry.
+- Rule-based `SAFE`, `WARNING` and `DANGER` classification from environmental thresholds.
+- A Python pipeline using `StandardScaler` and scikit-learn `IsolationForest` for sensor-pattern anomaly detection.
+- A `learn` query parameter on the evaluation branch to keep held-out readings out of the Python model's training history.
+- A browser-based dashboard demonstration with its own generated data and JavaScript anomaly detector.
+- Control-room alerts and trends, simulated personnel-location selection, worker status, wristband-style visual alerts with simulated vibration-status labels, and rescue-response coordination prompts.
+- A 3D rover demonstration with simulated mission controls, tunnel navigation, obstacle response, thermal-view/rescue-target visualization, and telemetry. These are software simulations, not physical rover functions.
 
-The prototype includes a 3D autonomous rescue rover simulation designed to demonstrate post-collapse inspection, autonomous navigation, obstacle handling, telemetry, and simulated thermal inspection.
+## Technology stack
 
-![Rover Operations](screenshots/rover.png)
+| Area | Technologies |
+|---|---|
+| Backend API | Python, FastAPI, Uvicorn |
+| Python anomaly pipeline | scikit-learn `Pipeline`, `StandardScaler`, `IsolationForest` |
+| Sensor simulator | Python, `random`, `time`, `requests` |
+| Dashboard | HTML, CSS and JavaScript |
+| Rover visualization | JavaScript module in `frontend/rover.js` |
 
-## Control Room & Rescue Response
+There is no checked-in `requirements.txt` or `pyproject.toml` yet. The installation section lists the packages imported by the backend and simulator.
 
-The control-room interface provides priority alerts, worker status, rescue response information, and mine-wide anomaly monitoring.
+## Four-tunnel monitoring simulation
 
-![Control Room](screenshots/control-room.png)
+The Python simulator sends readings for four node IDs (`MINE_TUNNEL_01` through `MINE_TUNNEL_04`). It changes sensor values on each loop using bounded, randomized profiles, sends one reading per node, and then waits one second. It sends simulated CO, temperature, humidity, smoke-density and airflow values to `http://127.0.0.1:8000/sensor-data`.
 
-## System Architecture
+The dashboard also has a browser-only generator for four sector views. It varies readings over time and periodically creates a synthetic alert interval. Risk labels shown in the interface and screenshots describe a generated reading at that moment; they are not permanent labels for real tunnels. The simulator's profiles are test controls, not measurements or ground truth from a mine.
 
-```text
-Sensor Simulator
-       ↓
-FastAPI Backend
-       ↓
-Sensor Processing & Risk Analysis
-       ↓
-Control Room Dashboard
-       ↓
-Alerts / Worker Monitoring / Rover Telemetry
-       ↓
-3D Rescue Rover Simulation
+## AI-based anomaly detection
+
+The Python backend's model is an unsupervised Isolation Forest. In simple terms, it builds many randomized trees that split sensor readings into smaller groups. Readings that are isolated with fewer splits are treated as more unusual compared with the data used to build the forest.
+
+The Python pipeline in `backend/main.py` uses these five features, in this order:
+
+1. CO
+2. Temperature
+3. Humidity
+4. Smoke density
+5. Airflow
+
+The backend applies `StandardScaler` and then an `IsolationForest` configured with 100 trees, `contamination=0.05`, and `random_state=42`. It starts in `LEARNING` state. It adds readings to its in-memory baseline only when the rule-based classifier says `SAFE` and learning is enabled. It requires at least 100 such readings before predicting. The model is fitted from the accumulated history for prediction requests; the project does not load a pre-trained model file.
+
+The `contamination` setting controls the detector's assumed outlier proportion when choosing its decision threshold; it is not measured accuracy or a false-alarm rate. The returned `ai_anomaly_score` is a model score, not a probability.
+
+On the `ieee-ai-evaluation` branch, `POST /sensor-data?learn=false` disables adding that request's reading to `ai_history`. The endpoint can still make a prediction from the existing history once 100 safe training readings are available. If training is not complete, it returns `LEARNING` with a null score. With the default `learn=true`, normal simulator behavior is unchanged.
+
+The backend's history and latest readings are held in process memory. Restarting the backend starts a new baseline. No accuracy, detection-rate or latency results are claimed here because the repository does not include a labeled real-mine dataset or a completed benchmark.
+
+### Browser demo and Python model are separate
+
+The Vercel dashboard currently uses browser-generated sensor data. In `frontend/index.html`, JavaScript intercepts the dashboard's `GET /sensor-data` request, generates four readings in the browser and runs a separate JavaScript Isolation Forest-style demo that builds a per-tunnel baseline from 60 simulated safe readings. The browser dashboard does **not** call the Python FastAPI Isolation Forest backend. The rover's displayed anomaly percentage is another browser-side threshold calculation, not the Python model's score.
+
+The browser demo is useful for presenting the interface. To inspect the actual Python model, run the FastAPI backend and `sensor_simulator.py`, then inspect the POST responses or call the API directly. The Vercel display should not be presented as output from the Python model.
+
+## Rule-based risk classification and ML anomaly detection
+
+These mechanisms answer different questions and are calculated separately by the backend:
+
+| Mechanism | What it checks | Output |
+|---|---|---|
+| Threshold rules | Whether individual readings cross the configured CO, temperature, smoke-density or airflow limits | `risk`, `risk_score`, and `risk_reasons` |
+| Isolation Forest | Whether the five-feature sensor pattern differs from the learned baseline | `ai_status`, `ai_anomaly_score`, and `ai_message` |
+
+The current rule thresholds in `backend/main.py` are:
+
+| Reading | Warning condition | Danger condition |
+|---|---:|---:|
+| CO | Above 30 | Above 40 |
+| Temperature | Above 30 °C | Above 33 °C |
+| Smoke density | Above 10% | Above 20% |
+| Airflow | Below 2.0 m/s | Below 1.5 m/s |
+
+Each warning condition adds one point and each danger condition adds two points. A total of three or more points produces `DANGER`; one or two produces `WARNING`; zero produces `SAFE`. Humidity is included in the Isolation Forest feature vector, but the current threshold rules do not assign it a risk score. An ML anomaly does not automatically change the rule-based risk level.
+
+## System architecture
+
+The local Python data path and the browser dashboard demo are separate in the current source:
+
+```mermaid
+flowchart LR
+  subgraph Python[Local Python backend path]
+    SIM["sensor_simulator.py"] -->|POST readings| API["FastAPI /sensor-data"]
+    API --> RULES["Threshold risk rules"]
+    API --> SAFE["Collect SAFE samples when learn=true"]
+    SAFE --> SCALE["StandardScaler"]
+    SCALE --> IF["scikit-learn IsolationForest"]
+    RULES --> RESP["POST response: risk + AI fields"]
+    IF --> RESP
+    API --> STORE["Latest readings in process memory"]
+    STORE --> GET["GET /sensor-data"]
+  end
+
+  subgraph Browser[Dashboard demo path]
+    GEN["Browser-generated readings"] --> JSIF["JavaScript demo detector"]
+    JSIF --> UI["Dashboard and control-room views"]
+    ROVER["Rover simulation and telemetry"] --> UI
+  end
+```
+
+The browser demo path is not connected to the Python backend path in the deployed Vercel site.
+
+## Dashboard and project screenshots
+
+The [public Vercel demo](https://smart-mine-safety-system-app.vercel.app/) is a browser-simulated presentation and is not connected to the Python FastAPI backend.
+
+These repository screenshots are example interface snapshots. Their displayed statuses are generated examples, not permanent tunnel conditions or validated sensor records.
+
+### Main dashboard
+
+![Main dashboard screenshot](./screenshots/dashboard.png)
+
+### Control room and response view
+
+![Control room screenshot](./screenshots/control-room.png)
+
+### Rover operations
+
+![Rover operations screenshot](./screenshots/rover.png)
+
+## Installation and local execution
+
+The following commands use Windows PowerShell and assume Git and Python are installed. Clone the evaluation branch, which contains the `learn` query parameter, then enter the repository:
+
+```powershell
+git clone --branch ieee-ai-evaluation https://github.com/kunalGupta5780/smart-mine-safety-system-app.git
+cd smart-mine-safety-system-app
+```
+
+Run the remaining commands from the repository root (the folder containing `backend`, `frontend` and `sensor_simulator.py`). The virtual environment is created beside the repository so it does not add environment files to the project.
+
+```powershell
+python -m venv ..\smart-mine-safety-venv
+& ..\smart-mine-safety-venv\Scripts\Activate.ps1
+python -m pip install --upgrade pip
+python -m pip install fastapi uvicorn scikit-learn requests
+```
+
+Start the FastAPI service in the first terminal:
+
+```powershell
+python -m uvicorn backend.main:app --reload --host 127.0.0.1 --port 8000
+```
+
+In a second terminal, activate the same environment, change to the repository root, and start the simulator:
+
+```powershell
+& ..\smart-mine-safety-venv\Scripts\Activate.ps1
+python .\sensor_simulator.py
+```
+
+The simulator runs continuously. Stop it with `Ctrl+C`. It prints each generated reading and the response returned by FastAPI.
+
+Useful local URLs:
+
+- `http://127.0.0.1:8000/` — backend health message.
+- `http://127.0.0.1:8000/docs` — interactive FastAPI documentation.
+- `http://127.0.0.1:8000/dashboard/` — dashboard files served by FastAPI. The dashboard JavaScript still uses its browser-generated demo feed, as described above; this URL does not connect the UI to the Python model.
+
+To run the local Python model test, watch simulator responses until `ai_status` is no longer `LEARNING`. Training begins after 100 readings have been classified `SAFE`. The random profile may add safe training readings too, so the simulator's wall-clock time to reach 100 can vary.
+
+## API endpoints and usage
+
+FastAPI also provides the interactive endpoint list at `/docs` while the local backend is running.
+
+| Method | Path | Purpose |
+|---|---|---|
+| `GET` | `/` | Returns a backend-running message. |
+| `POST` | `/sensor-data` | Classifies and stores one sensor reading; learning defaults to enabled. |
+| `GET` | `/sensor-data` | Returns the latest stored reading for each node ID. |
+| `POST` | `/rover-data` | Stores the submitted rover telemetry fields in process memory. |
+| `GET` | `/rover-data` | Returns the latest stored rover telemetry. |
+
+### Submit a sensor reading (PowerShell)
+
+```powershell
+$reading = @{
+  node_id = "LOCAL_TEST_01"
+  location = "Local test"
+  co = 10
+  temperature = 26
+  humidity = 55
+  smoke_density = 3
+  air_flow = 3.0
+}
+
+$result = Invoke-RestMethod `
+  -Uri "http://127.0.0.1:8000/sensor-data" `
+  -Method Post `
+  -ContentType "application/json" `
+  -Body ($reading | ConvertTo-Json)
+
+$result | ConvertTo-Json -Depth 5
+```
+
+The backend accepts a JSON object and reads `node_id`, `co`, `temperature`, `humidity`, `smoke_density` and `air_flow` for its processing. It does not require `location` to calculate risk or make a model prediction. The existing simulator includes `location`, and the API accepts and retains that extra field in the stored reading and response. The example includes it to match the simulator payload. The response has rule-based fields at the top level and includes `risk`, `risk_score`, `risk_reasons`, `ai_status`, `ai_anomaly_score` and `ai_message` inside its `data` object.
+
+### Submit a held-out reading without training on it
+
+After the backend has collected 100 safe training readings, send an evaluation reading with `learn=false`:
+
+```powershell
+$heldOut = @{
+  node_id = "HELD_OUT_01"
+  location = "Evaluation case"
+  co = 29
+  temperature = 29
+  humidity = 90
+  smoke_density = 10
+  air_flow = 2.0
+}
+
+$result = Invoke-RestMethod `
+  -Uri "http://127.0.0.1:8000/sensor-data?learn=false" `
+  -Method Post `
+  -ContentType "application/json" `
+  -Body ($heldOut | ConvertTo-Json)
+
+$result.data | Select-Object risk, ai_status, ai_anomaly_score, ai_message
+```
+
+This example is at the current rule boundaries, so the rule-based result should be `SAFE`. The model's prediction depends on its training history and should be recorded rather than assumed. With fewer than 100 safe training readings, the response remains `LEARNING` and its AI score is null. `learn=false` is a query parameter supported on the `ieee-ai-evaluation` branch; the default `learn=true` preserves simulator behavior.
+
+## Testing and evaluation
+
+The repository does not currently include a formal automated test suite or a labeled field dataset. The following is a repeatable manual evaluation outline for the Python backend:
+
+1. Start the backend and simulator, then let the backend collect at least 100 safe readings.
+2. Stop the simulator so its new readings do not mix with the held-out cases.
+3. Send held-out readings with `?learn=false`. Include both typical normal examples and unusual combinations that still pass the rule thresholds.
+4. Decide the expected label for each test case before observing the model result. Keep that label separate from the API's `risk` field.
+5. Record each input, expected label, rule-based `risk`, model `ai_status`, and `ai_anomaly_score`.
+
+Use these definitions when tallying results:
+
+| Expected case | Model says `ANOMALY` | Model says `NORMAL` |
+|---|---|---|
+| Unusual | True positive | False negative |
+| Normal | False positive | True negative |
+
+Then calculate:
+
+- **Precision** = TP / (TP + FP)
+- **Recall** (true-positive rate) = TP / (TP + FN)
+- **False-positive rate** = FP / (FP + TN)
+- **False-negative rate** = FN / (FN + TP)
+
+Exclude `LEARNING` responses because no prediction was made. If a denominator is zero, report that the metric cannot be calculated for that test set. These metrics describe the synthetic evaluation set only; they should not be presented as real-mine performance.
+
+## Current limitations
+
+- Sensor readings are simulated; there is no physical sensor or mine-system integration.
+- The Python backend's training history, fitted model state and latest readings are held in memory and reset when its process restarts.
+- The backend requires 100 safe readings before its first prediction, and it has no checked-in trained model artifact.
+- The dashboard's browser-generated readings and JavaScript detector are separate from the Python FastAPI/Isolation Forest pipeline. The public Vercel demo is not connected to the Python backend.
+- The browser detector uses a JavaScript implementation with its own per-tunnel baseline; it is not the scikit-learn model.
+- Rule thresholds and the simulated distribution have not been calibrated or validated by mine-safety specialists.
+- The API has no persistent database, device authentication or production monitoring configuration in this repository.
+- No accuracy, false-alarm rate or real-world impact result is claimed.
+
+## Future improvements
+
+- Connect the dashboard to a hosted backend and clearly show whether readings and predictions came from that service or the browser demo.
+- Persist sensor history and model state, with defined startup and retraining behavior.
+- Build an independently labeled evaluation dataset, keep train and test sets separate, and report confusion-matrix metrics and their limits.
+- Add request validation, timestamps, stale-data indicators and sensor-failure handling.
+- Review thresholds, features and alert behavior with qualified mine-safety domain experts before any operational use.
+- Add automated tests for the threshold rules, API responses, training cutoff and `learn=false` behavior.
+
+## Project background and development contribution
+
+I independently developed this software prototype for SIH. My work combines the simulated tunnel-data flow, FastAPI backend, rule-based risk calculation, Python Isolation Forest pipeline, browser dashboard, and rover/control-room simulations in one project.
+
+The Python model and the public browser demo are intentionally described separately so reviewers can see which implementation produces each result. This project is a learning and demonstration prototype; it is not deployed or validated as an operational mine-safety system.
