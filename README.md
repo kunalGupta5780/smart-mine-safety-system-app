@@ -14,7 +14,7 @@ The project is a demonstration of that workflow. It does not establish that the 
 
 The prototype presents four tunnel views and a control-room interface for simulated measurements such as carbon monoxide (CO), temperature, humidity, smoke density and airflow. A standalone Python simulator sends readings to a FastAPI backend. The backend calculates a rule-based risk level and, separately, can score a reading with a scikit-learn Isolation Forest after it has collected enough safe readings.
 
-The deployed Vercel site follows a separate browser-demo path. Its dashboard creates synthetic readings and uses JavaScript demo logic; it does not send those dashboard readings to the Python FastAPI service. The local Python API pipeline can be exercised with the simulator and API requests as described below.
+The browser dashboard continues to generate synthetic sensor values because physical sensors are unavailable. In this branch, it submits those values to the Python FastAPI backend, which calculates threshold risk and Isolation Forest results. Vercel Services configuration routes the frontend and backend through the same deployment URL. The deployed production site only uses this path after the Vercel project is configured for Services and redeployed from this branch.
 
 ## Key features
 
@@ -23,7 +23,7 @@ The deployed Vercel site follows a separate browser-demo path. Its dashboard cre
 - Rule-based `SAFE`, `WARNING` and `DANGER` classification from environmental thresholds.
 - A Python pipeline using `StandardScaler` and scikit-learn `IsolationForest` for sensor-pattern anomaly detection.
 - A `learn` query parameter on the evaluation branch to keep held-out readings out of the Python model's training history.
-- A browser-based dashboard demonstration with its own generated data and JavaScript anomaly detector.
+- A browser dashboard that generates simulated readings and sends them to the Python backend for risk classification and Isolation Forest predictions when deployed with the Vercel Services configuration.
 - Control-room alerts and trends, simulated personnel-location selection, worker status, wristband-style visual alerts with simulated vibration-status labels, and rescue-response coordination prompts.
 - A 3D rover demonstration with simulated mission controls, tunnel navigation, obstacle response, thermal-view/rescue-target visualization, and telemetry. These are software simulations, not physical rover functions.
 
@@ -37,13 +37,13 @@ The deployed Vercel site follows a separate browser-demo path. Its dashboard cre
 | Dashboard | HTML, CSS and JavaScript |
 | Rover visualization | JavaScript module in `frontend/rover.js` |
 
-There is no checked-in `requirements.txt` or `pyproject.toml` yet. The installation section lists the packages imported by the backend and simulator.
+The backend dependencies used for the Vercel Python service are listed in `backend/requirements.txt`. The local setup commands below install those packages along with Uvicorn and Requests for local API hosting and simulator use.
 
 ## Four-tunnel monitoring simulation
 
 The Python simulator sends readings for four node IDs (`MINE_TUNNEL_01` through `MINE_TUNNEL_04`). It changes sensor values on each loop using bounded, randomized profiles, sends one reading per node, and then waits one second. It sends simulated CO, temperature, humidity, smoke-density and airflow values to `http://127.0.0.1:8000/sensor-data`.
 
-The dashboard also has a browser-only generator for four sector views. It varies readings over time and periodically creates a synthetic alert interval. Risk labels shown in the interface and screenshots describe a generated reading at that moment; they are not permanent labels for real tunnels. The simulator's profiles are test controls, not measurements or ground truth from a mine.
+The dashboard has a browser-side generator for four sector views. It varies readings over time and periodically creates a synthetic alert interval, then submits those values to FastAPI. Risk labels and anomaly predictions returned to the dashboard are calculated by the backend; they describe simulated readings, not measurements or ground truth from a mine. The simulator's profiles are also test controls, not permanent tunnel states.
 
 ## AI-based anomaly detection
 
@@ -65,11 +65,11 @@ On the `ieee-ai-evaluation` branch, `POST /sensor-data?learn=false` disables add
 
 The backend's history and latest readings are held in process memory. Restarting the backend starts a new baseline. No accuracy, detection-rate or latency results are claimed here because the repository does not include a labeled real-mine dataset or a completed benchmark.
 
-### Browser demo and Python model are separate
+### Simulated inputs and Python model
 
-The Vercel dashboard currently uses browser-generated sensor data. In `frontend/index.html`, JavaScript intercepts the dashboard's `GET /sensor-data` request, generates four readings in the browser and runs a separate JavaScript Isolation Forest-style demo that builds a per-tunnel baseline from 60 simulated safe readings. The browser dashboard does **not** call the Python FastAPI Isolation Forest backend. The rover's displayed anomaly percentage is another browser-side threshold calculation, not the Python model's score.
+The browser generates simulated readings and posts them to `/sensor-data`. The Python backend applies its threshold rules and Isolation Forest to those submitted readings. The dashboard displays the backend's returned risk and AI fields; the frontend no longer calculates an Isolation Forest score for this data path. Rover telemetry is also posted to the backend's `/rover-data` route.
 
-The browser demo is useful for presenting the interface. To inspect the actual Python model, run the FastAPI backend and `sensor_simulator.py`, then inspect the POST responses or call the API directly. The Vercel display should not be presented as output from the Python model.
+The readings remain simulated. In this branch, `vercel.json` defines a frontend service and a FastAPI service routed through the same deployment URL. The Vercel project must use the Services framework setting and the repository root for this configuration to take effect. Until that configuration is enabled and deployed, the existing public deployment may continue using its previous browser-only demo behavior.
 
 ## Rule-based risk classification and ML anomaly detection
 
@@ -93,7 +93,7 @@ Each warning condition adds one point and each danger condition adds two points.
 
 ## System architecture
 
-The local Python data path and the browser dashboard demo are separate in the current source:
+The dashboard sends one batch of simulated readings to FastAPI on each refresh. The standalone Python simulator can also post readings directly to the same API:
 
 ```mermaid
 flowchart LR
@@ -109,14 +109,14 @@ flowchart LR
     STORE --> GET["GET /sensor-data"]
   end
 
-  subgraph Browser[Dashboard demo path]
-    GEN["Browser-generated readings"] --> JSIF["JavaScript demo detector"]
-    JSIF --> UI["Dashboard and control-room views"]
-    ROVER["Rover simulation and telemetry"] --> UI
+  subgraph Browser[Dashboard and simulated inputs]
+    GEN["Browser-generated sensor values"] -->|POST simulated readings| API
+    API -->|Python risk + AI results| UI["Dashboard and control-room views"]
+    UI -->|POST rover telemetry| API
   end
 ```
 
-The browser demo path is not connected to the Python backend path in the deployed Vercel site.
+The Vercel Services configuration in this branch routes dashboard sensor and rover requests to the Python API. The production website uses this wiring only after the Vercel project is switched to the Services framework and redeployed from this branch.
 
 ## Dashboard and project screenshots
 
@@ -183,8 +183,10 @@ FastAPI also provides the interactive endpoint list at `/docs` while the local b
 
 | Method | Path | Purpose |
 |---|---|---|
-| `GET` | `/` | Returns a backend-running message. |
+| `GET` | `/` | Returns a backend-running message when running locally. |
+| `GET` | `/health` | Returns a backend health message; routed to the Python service in the Vercel configuration. |
 | `POST` | `/sensor-data` | Classifies and stores one sensor reading; learning defaults to enabled. |
+| `POST` | `/sensor-data/batch` | Classifies a list of readings for one dashboard refresh; learning defaults to enabled. |
 | `GET` | `/sensor-data` | Returns the latest stored reading for each node ID. |
 | `POST` | `/rover-data` | Stores the submitted rover telemetry fields in process memory. |
 | `GET` | `/rover-data` | Returns the latest stored rover telemetry. |
@@ -270,15 +272,14 @@ Exclude `LEARNING` responses because no prediction was made. If a denominator is
 - Sensor readings are simulated; there is no physical sensor or mine-system integration.
 - The Python backend's training history, fitted model state and latest readings are held in memory and reset when its process restarts.
 - The backend requires 100 safe readings before its first prediction, and it has no checked-in trained model artifact.
-- The dashboard's browser-generated readings and JavaScript detector are separate from the Python FastAPI/Isolation Forest pipeline. The public Vercel demo is not connected to the Python backend.
-- The browser detector uses a JavaScript implementation with its own per-tunnel baseline; it is not the scikit-learn model.
+- The Vercel deployment uses simulated browser readings, not physical sensor inputs. The Python service may be restarted or scaled to multiple instances; because model history is in process memory, each instance can have an incomplete or newly reset baseline.
 - Rule thresholds and the simulated distribution have not been calibrated or validated by mine-safety specialists.
 - The API has no persistent database, device authentication or production monitoring configuration in this repository.
 - No accuracy, false-alarm rate or real-world impact result is claimed.
 
 ## Future improvements
 
-- Connect the dashboard to a hosted backend and clearly show whether readings and predictions came from that service or the browser demo.
+- Configure the Vercel project to use Services and deploy this branch so the dashboard/API routing in `vercel.json` is active.
 - Persist sensor history and model state, with defined startup and retraining behavior.
 - Build an independently labeled evaluation dataset, keep train and test sets separate, and report confusion-matrix metrics and their limits.
 - Add request validation, timestamps, stale-data indicators and sensor-failure handling.
