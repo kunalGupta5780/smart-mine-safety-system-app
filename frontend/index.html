@@ -1866,17 +1866,43 @@ function makeSimulatedReadings() {
 }
 
 async function sendSimulatedReadingsToBackend() {
+    const readings = makeSimulatedReadings();
     const response = await fetch('/sensor-data/batch?learn=true', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(makeSimulatedReadings())
+        body: JSON.stringify(readings)
     });
 
     if (!response.ok) {
         throw new Error(`Sensor API HTTP ${response.status}`);
     }
 
-    return response.json();
+    const result = await response.json();
+    const returnedReadings = result?.data;
+    if (
+        !returnedReadings ||
+        Array.isArray(returnedReadings) ||
+        typeof returnedReadings !== 'object' ||
+        Object.keys(returnedReadings).length !== readings.length
+    ) {
+        throw new Error('Sensor API returned an unexpected batch response');
+    }
+
+    for (const reading of readings) {
+        const prediction = returnedReadings[reading.node_id];
+        const hasModelResult = prediction &&
+            ['LEARNING', 'NORMAL', 'ANOMALY'].includes(prediction.ai_status) &&
+            Object.prototype.hasOwnProperty.call(prediction, 'ai_anomaly_score') &&
+            (prediction.ai_status === 'LEARNING'
+                ? prediction.ai_anomaly_score === null
+                : Number.isFinite(prediction.ai_anomaly_score));
+
+        if (!hasModelResult || !prediction.risk) {
+            throw new Error(`Sensor API returned an invalid result for ${reading.node_id}`);
+        }
+    }
+
+    return result;
 }
 
 document.querySelectorAll('.ai-analysis-panel .panel-title .muted, .ai-control-panel .panel-title .muted')
@@ -3510,6 +3536,44 @@ overallBadge.className = 'status-badge ' +
         if (backendConnection) {
             backendConnection.textContent = 'OFFLINE';
             backendConnection.style.color = 'var(--red)';
+        }
+        const overallAIStatus = document.getElementById('overall-ai-status');
+        const overallAIDetail = document.getElementById('overall-ai-detail');
+        const controlRoomAIStatus = document.getElementById('cr-ai-status');
+        const controlRoomAIDetail = document.getElementById('cr-ai-detail');
+
+        if (overallAIStatus) {
+            overallAIStatus.textContent = 'BACKEND OFFLINE';
+            overallAIStatus.className = 'info-value status-warning';
+        }
+        if (overallAIDetail) {
+            overallAIDetail.textContent = 'Python Isolation Forest results are unavailable.';
+        }
+        if (controlRoomAIStatus) {
+            controlRoomAIStatus.textContent = 'BACKEND OFFLINE';
+            controlRoomAIStatus.className = 'status-warning';
+        }
+        if (controlRoomAIDetail) {
+            controlRoomAIDetail.textContent = 'Python Isolation Forest results are unavailable.';
+        }
+
+        [
+            'ai-anomaly-count', 'cr-ai-anomaly-count',
+            'ai-anomaly-percent', 'cr-ai-anomaly-percent',
+            'ai-most-unusual', 'cr-ai-most-unusual',
+            'ai-most-score', 'cr-ai-most-score'
+        ].forEach(id => {
+            const metric = document.getElementById(id);
+            if (metric) metric.textContent = '--';
+        });
+
+        const nodeCount = document.getElementById('node-count');
+        if (nodeCount) nodeCount.textContent = '--';
+        const lastUpdated = document.getElementById('last-updated');
+        if (lastUpdated) lastUpdated.textContent = 'API OFFLINE';
+        const nodeContainer = document.getElementById('nodes');
+        if (nodeContainer) {
+            nodeContainer.textContent = 'No current sensor readings. The Python API is unavailable.';
         }
         console.error('Sensor data error:', error);
     }
