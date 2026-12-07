@@ -1,3 +1,5 @@
+from pathlib import Path
+
 from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 from sklearn.ensemble import IsolationForest
@@ -7,12 +9,15 @@ from sklearn.preprocessing import StandardScaler
 app = FastAPI()
 
 
-# Serve the dashboard
-app.mount(
-    "/dashboard",
-    StaticFiles(directory="frontend", html=True),
-    name="dashboard"
-)
+# Keep the dashboard route available for local development. Vercel serves
+# frontend/ through its separate frontend service.
+frontend_directory = Path(__file__).resolve().parent.parent / "frontend"
+if frontend_directory.is_dir():
+    app.mount(
+        "/dashboard",
+        StaticFiles(directory=str(frontend_directory), html=True),
+        name="dashboard"
+    )
 
 
 latest_readings = {}
@@ -32,6 +37,7 @@ AI_MIN_SAMPLES = 100
 
 
 @app.get("/")
+@app.get("/health")
 def home():
     return {
         "message": "Smart Mine Safety System backend is running!"
@@ -168,6 +174,20 @@ def receive_sensor_data(data: dict, learn: bool = True):
 def get_sensor_data():
 
     return latest_readings
+
+
+@app.post("/sensor-data/batch")
+def receive_sensor_batch(readings: list[dict], learn: bool = True):
+    """Process one dashboard refresh in a single backend request."""
+    results = {}
+    for reading in readings:
+        result = receive_sensor_data(reading, learn=learn)
+        results[reading["node_id"]] = result["data"]
+
+    return {
+        "message": "Sensor batch received",
+        "data": results
+    }
 
 # =========================================================
 # ROVER DATA
