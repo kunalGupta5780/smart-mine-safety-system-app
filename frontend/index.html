@@ -1910,6 +1910,7 @@ document.querySelectorAll('.ai-analysis-panel .panel-title .muted, .ai-control-p
 const analysisDetail = document.getElementById('overall-ai-detail');
 if (analysisDetail) analysisDetail.textContent = 'Python backend is learning from simulated safe sensor readings.';
 </script>
+<script src="sensor-polling.js"></script>
 <script>
 const thresholdState = {
     co: {warning: 30, danger: 40, higherIsWorse: true},
@@ -3357,16 +3358,9 @@ else{
 }
 
 async function loadSensorData(){
-    const backendConnection = document.getElementById('backend-connection');
-
     try{
         const response = await sendSimulatedReadingsToBackend();
         const data = response.data;
-
-        if (backendConnection) {
-            backendConnection.textContent = 'CONNECTED';
-            backendConnection.style.color = 'var(--green)';
-        }
 
         const sortedNodes = Object.values(data).sort(
             (a,b) => a.node_id.localeCompare(b.node_id)
@@ -3520,9 +3514,6 @@ overallBadge.className = 'status-badge ' +
             document.getElementById('node-count').textContent =
                 sortedNodes.length;
 
-            document.getElementById('last-updated').textContent =
-                new Date().toLocaleTimeString();
-
             if(controlRoomMode){
                 updateControlRoom(sortedNodes);
             }
@@ -3531,56 +3522,93 @@ overallBadge.className = 'status-badge ' +
         updateAlarmState();
         updateVoiceAlerts();
         updateClock();
-
+        return sortedNodes;
     }catch(error){
-        if (backendConnection) {
-            backendConnection.textContent = 'OFFLINE';
-            backendConnection.style.color = 'var(--red)';
-        }
-        const overallAIStatus = document.getElementById('overall-ai-status');
-        const overallAIDetail = document.getElementById('overall-ai-detail');
-        const controlRoomAIStatus = document.getElementById('cr-ai-status');
-        const controlRoomAIDetail = document.getElementById('cr-ai-detail');
-
-        if (overallAIStatus) {
-            overallAIStatus.textContent = 'BACKEND OFFLINE';
-            overallAIStatus.className = 'info-value status-warning';
-        }
-        if (overallAIDetail) {
-            overallAIDetail.textContent = 'Python Isolation Forest results are unavailable.';
-        }
-        if (controlRoomAIStatus) {
-            controlRoomAIStatus.textContent = 'BACKEND OFFLINE';
-            controlRoomAIStatus.className = 'status-warning';
-        }
-        if (controlRoomAIDetail) {
-            controlRoomAIDetail.textContent = 'Python Isolation Forest results are unavailable.';
-        }
-
-        [
-            'ai-anomaly-count', 'cr-ai-anomaly-count',
-            'ai-anomaly-percent', 'cr-ai-anomaly-percent',
-            'ai-most-unusual', 'cr-ai-most-unusual',
-            'ai-most-score', 'cr-ai-most-score'
-        ].forEach(id => {
-            const metric = document.getElementById(id);
-            if (metric) metric.textContent = '--';
-        });
-
-        const nodeCount = document.getElementById('node-count');
-        if (nodeCount) nodeCount.textContent = '--';
-        const lastUpdated = document.getElementById('last-updated');
-        if (lastUpdated) lastUpdated.textContent = 'API OFFLINE';
-        const nodeContainer = document.getElementById('nodes');
-        if (nodeContainer) {
-            nodeContainer.textContent = 'No current sensor readings. The Python API is unavailable.';
-        }
-        console.error('Sensor data error:', error);
+        throw error;
     }
 }
 
-loadSensorData();
-setInterval(loadSensorData, 1000);
+let lastSuccessfulSensorUpdate = null;
+
+function setBackendConnectionLabel(label, color) {
+    const connection = document.getElementById('backend-connection');
+    if (!connection) return;
+    connection.textContent = label;
+    connection.style.color = color;
+}
+
+function markSensorDataStale(connectionLabel, detail) {
+    const lastUpdated = document.getElementById('last-updated');
+    const lastSuccess = lastSuccessfulSensorUpdate
+        ? lastSuccessfulSensorUpdate.toLocaleTimeString()
+        : null;
+
+    document.body.classList.add('sensor-data-stale');
+    setBackendConnectionLabel(connectionLabel, connectionLabel === 'OFFLINE' ? 'var(--red)' : 'var(--yellow)');
+    if (lastUpdated) {
+        lastUpdated.textContent = lastSuccess
+            ? `STALE · LAST SUCCESS ${lastSuccess}`
+            : 'NO SUCCESSFUL UPDATE';
+    }
+
+    const statusText = lastSuccess ? 'DATA STALE' : 'WAITING FOR BACKEND';
+    const statusDetail = lastSuccess
+        ? `${detail} Last valid Python response: ${lastSuccess}.`
+        : `${detail} No sensor response has succeeded yet.`;
+    const overallAIStatus = document.getElementById('overall-ai-status');
+    const overallAIDetail = document.getElementById('overall-ai-detail');
+    const controlRoomAIStatus = document.getElementById('cr-ai-status');
+    const controlRoomAIDetail = document.getElementById('cr-ai-detail');
+    const overallRisk = document.getElementById('overall-status');
+    const overallBadge = document.getElementById('overall-badge');
+
+    if (overallAIStatus) {
+        overallAIStatus.textContent = statusText;
+        overallAIStatus.className = 'info-value status-warning';
+    }
+    if (overallAIDetail) overallAIDetail.textContent = statusDetail;
+    if (controlRoomAIStatus) {
+        controlRoomAIStatus.textContent = statusText;
+        controlRoomAIStatus.className = 'status-warning';
+    }
+    if (controlRoomAIDetail) controlRoomAIDetail.textContent = statusDetail;
+    if (overallRisk) {
+        overallRisk.textContent = statusText;
+        overallRisk.className = 'mine-status-text status-warning';
+    }
+    if (overallBadge) {
+        overallBadge.textContent = statusText;
+        overallBadge.className = 'status-badge status-warning';
+    }
+}
+
+function markSensorDataFresh() {
+    lastSuccessfulSensorUpdate = new Date();
+    document.body.classList.remove('sensor-data-stale');
+    setBackendConnectionLabel('CONNECTED', 'var(--green)');
+    const lastUpdated = document.getElementById('last-updated');
+    if (lastUpdated) lastUpdated.textContent = lastSuccessfulSensorUpdate.toLocaleTimeString();
+}
+
+createSensorPollingLoop(loadSensorData, {
+    intervalMs: 1000,
+    onSuccess: markSensorDataFresh,
+    onFailure(error, failureCount) {
+        const state = getSensorConnectionLabel(failureCount);
+        markSensorDataStale(state, 'Python API request failed.');
+        if (failureCount >= 3) {
+            console.error('Sensor data unavailable after repeated API failures:', error);
+        } else {
+            console.warn('Sensor API retrying after a temporary failure:', error);
+        }
+    },
+    onPause() {
+        markSensorDataStale('PAUSED', 'Polling is paused while this tab is hidden.');
+    },
+    onResume() {
+        markSensorDataStale('RETRYING', 'Refreshing after the tab became visible.');
+    }
+});
 
 </script>
 
