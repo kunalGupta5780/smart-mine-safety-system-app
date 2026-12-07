@@ -1,12 +1,38 @@
+import logging
 from pathlib import Path
+from threading import RLock
 
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, ConfigDict, Field, FiniteFloat, field_validator
 from sklearn.ensemble import IsolationForest
 from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
 
 app = FastAPI()
+logger = logging.getLogger(__name__)
+
+
+class SensorReading(BaseModel):
+    """Validated shape shared by the single-reading and batch API routes."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    node_id: str = Field(min_length=1)
+    location: str | None = None
+    co: FiniteFloat
+    temperature: FiniteFloat
+    humidity: FiniteFloat
+    smoke_density: FiniteFloat
+    air_flow: FiniteFloat
+
+    @field_validator("node_id")
+    @classmethod
+    def node_id_must_not_be_blank(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("node_id must not be blank")
+        return value
 
 
 # Keep the dashboard route available for local development. Vercel serves
@@ -21,6 +47,7 @@ if frontend_directory.is_dir():
 
 
 latest_readings = {}
+_state_lock = RLock()
 
 ai_history = []
 
@@ -44,47 +71,49 @@ def home():
     }
 
 def analyze_ai_anomaly(data, risk, learn=True):
-    features = [[
-        data["co"],
-        data["temperature"],
-        data["humidity"],
-        data["smoke_density"],
-        data["air_flow"]
-    ]]
+    with _state_lock:
+        features = [[
+            data["co"],
+            data["temperature"],
+            data["humidity"],
+            data["smoke_density"],
+            data["air_flow"]
+        ]]
 
-    # Learn only from readings that the existing safety rules
-    # consider safe. This prevents obvious danger states from
-    # becoming part of the normal baseline.
-    if learn and risk == "SAFE":
-        ai_history.append(features[0])
+        # Learn only from readings that the existing safety rules
+        # consider safe. This prevents obvious danger states from
+        # becoming part of the normal baseline.
+        if learn and risk == "SAFE":
+            ai_history.append(features[0])
 
-    if len(ai_history) < AI_MIN_SAMPLES:
+        if len(ai_history) < AI_MIN_SAMPLES:
+            return {
+                "status": "LEARNING",
+                "score": None,
+                "message": f"Learning normal conditions ({len(ai_history)}/{AI_MIN_SAMPLES})"
+            }
+
+        # The pipeline is mutable. Keep fitting and predicting in one
+        # critical section so concurrent requests cannot race on it.
+        ai_model.fit(ai_history)
+
+        prediction = ai_model.predict(features)[0]
+        score = ai_model.decision_function(features)[0]
+
+        if prediction == -1:
+            return {
+                "status": "ANOMALY",
+                "score": round(float(score), 4),
+                "message": "Unusual sensor pattern detected"
+            }
+
         return {
-            "status": "LEARNING",
-            "score": None,
-            "message": f"Learning normal conditions ({len(ai_history)}/{AI_MIN_SAMPLES})"
-        }
-
-    ai_model.fit(ai_history)
-
-    prediction = ai_model.predict(features)[0]
-    score = ai_model.decision_function(features)[0]
-
-    if prediction == -1:
-        return {
-            "status": "ANOMALY",
+            "status": "NORMAL",
             "score": round(float(score), 4),
-            "message": "Unusual sensor pattern detected"
+            "message": "Sensor pattern is within the learned baseline"
         }
 
-    return {
-        "status": "NORMAL",
-        "score": round(float(score), 4),
-        "message": "Sensor pattern is within the learned baseline"
-    }
-
-@app.post("/sensor-data")
-def receive_sensor_data(data: dict, learn: bool = True):
+def _process_sensor_reading(data: dict, learn: bool = True):
 
     # Risk detection
     risk_score = 0
@@ -170,24 +199,58 @@ def receive_sensor_data(data: dict, learn: bool = True):
     }
 
 
+@app.post("/sensor-data")
+def receive_sensor_data(data: SensorReading, learn: bool = True):
+    try:
+        with _state_lock:
+            return _process_sensor_reading(
+                data.model_dump(exclude_none=True),
+                learn=learn
+            )
+    except Exception:
+        logger.exception("Failed to process sensor reading for node_id=%s", data.node_id)
+        raise
+
+
 @app.get("/sensor-data")
 def get_sensor_data():
-
-    return latest_readings
+    with _state_lock:
+        return dict(latest_readings)
 
 
 @app.post("/sensor-data/batch")
-def receive_sensor_batch(readings: list[dict], learn: bool = True):
+def receive_sensor_batch(readings: list[SensorReading], learn: bool = True):
     """Process one dashboard refresh in a single backend request."""
-    results = {}
-    for reading in readings:
-        result = receive_sensor_data(reading, learn=learn)
-        results[reading["node_id"]] = result["data"]
+    if not readings:
+        raise HTTPException(status_code=422, detail="A sensor batch must include at least one reading")
 
-    return {
-        "message": "Sensor batch received",
-        "data": results
-    }
+    node_ids = [reading.node_id for reading in readings]
+    if len(node_ids) != len(set(node_ids)):
+        raise HTTPException(status_code=422, detail="Each batch reading must have a unique node_id")
+
+    try:
+        # Treat a dashboard batch as one operation: another request cannot
+        # interleave model fitting or partially replace the same tunnel data.
+        with _state_lock:
+            results = {}
+            for reading in readings:
+                result = _process_sensor_reading(
+                    reading.model_dump(exclude_none=True),
+                    learn=learn
+                )
+                results[reading.node_id] = result["data"]
+
+        return {
+            "message": "Sensor batch received",
+            "data": results
+        }
+    except Exception:
+        logger.exception(
+            "Failed to process sensor batch (count=%d, learn=%s)",
+            len(readings),
+            learn
+        )
+        raise
 
 # =========================================================
 # ROVER DATA
